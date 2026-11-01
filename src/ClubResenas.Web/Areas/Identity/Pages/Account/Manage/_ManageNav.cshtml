@@ -1,0 +1,17 @@
+﻿@model object
+@{
+    var pagina = ViewContext.RouteData.Values["page"]?.ToString() ?? "";
+
+    string Clase(string ruta) =>
+        string.Equals(pagina, ruta, StringComparison.OrdinalIgnoreCase) ? "nav-link active" : "nav-link";
+}
+
+<ul class="nav nav-pills flex-column">
+    <li class="nav-item"><a class="@Clase("/Account/Manage/Index")" asp-page="./Index">Perfil</a></li>
+    <li class="nav-item"><a class="@Clase("/Account/Manage/TipoDeCuenta")" asp-page="./TipoDeCuenta">Tipo de cuenta</a></li>
+    <li class="nav-item"><a class="@Clase("/Account/Manage/PagosYSuscripciones")" asp-page="./PagosYSuscripciones">Pagos y suscripciones</a></li>
+    <li class="nav-item"><a class="@Clase("/Account/Manage/Email")" asp-page="./Email">Correo</a></li>
+    <li class="nav-item"><a class="@Clase("/Account/Manage/ChangePassword")" asp-page="./ChangePassword">Contraseña</a></li>
+    <li class="nav-item"><a class="@Clase("/Account/Manage/TwoFactorAuthentication")" asp-page="./TwoFactorAuthentication">Autenticación en dos pasos</a></li>
+    <li class="nav-item"><a class="@Clase("/Account/Manage/PersonalData")" asp-page="./PersonalData">Datos personales</a></li>
+</ul>

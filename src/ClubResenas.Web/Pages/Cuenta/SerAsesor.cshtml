@@ -1,0 +1,60 @@
+﻿@page
+@model ClubResenas.Web.Pages.Cuenta.SerAsesorModel
+@using ClubResenas.Domain.Enums
+@{
+    ViewData["Title"] = "Quiero ser asesor";
+}
+
+<h1>Quiero ser asesor</h1>
+
+@if (TempData["Mensaje"] is string mensaje)
+{
+    <div class="alert alert-success">@mensaje</div>
+}
+
+@if (Model.Perfil is null)
+{
+    <p>Cuéntanos cómo quieres presentarte ante tus futuros suscriptores.</p>
+
+    <form method="post" class="col-md-6">
+        <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+
+        <div class="mb-3">
+            <label asp-for="Input.NombrePublico" class="form-label"></label>
+            <input asp-for="Input.NombrePublico" class="form-control" />
+            <span asp-validation-for="Input.NombrePublico" class="text-danger"></span>
+        </div>
+
+        <div class="mb-3">
+            <label asp-for="Input.Biografia" class="form-label"></label>
+            <textarea asp-for="Input.Biografia" class="form-control" rows="4"></textarea>
+            <span asp-validation-for="Input.Biografia" class="text-danger"></span>
+        </div>
+
+        <button type="submit" class="btn btn-primary">Enviar solicitud</button>
+    </form>
+}
+else if (Model.Perfil.Estado == EstadoAsesor.Pendiente)
+{
+    <div class="alert alert-info">
+        Tu solicitud como <strong>@Model.Perfil.NombrePublico</strong> está en revisión.
+        Cuando un administrador la apruebe, aquí verás el cambio.
+    </div>
+}
+else if (Model.Perfil.Estado == EstadoAsesor.Aprobado)
+{
+    <div class="alert alert-success">
+        ¡Ya eres asesor como <strong>@Model.Perfil.NombrePublico</strong>!
+        Tu dirección pública será <code>/p/@Model.Perfil.Slug</code>.
+    </div>
+}
+else
+{
+    <div class="alert alert-danger">
+        Tu perfil de asesor <strong>@Model.Perfil.NombrePublico</strong> está suspendido.
+    </div>
+}
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

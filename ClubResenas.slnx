@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/ClubResenas.Application/ClubResenas.Application.csproj" />
+    <Project Path="src/ClubResenas.Domain/ClubResenas.Domain.csproj" />
+    <Project Path="src/ClubResenas.Infrastructure/ClubResenas.Infrastructure.csproj" />
+    <Project Path="src/ClubResenas.Web/ClubResenas.Web.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/ClubResenas.Tests/ClubResenas.Tests.csproj" />
+  </Folder>
+</Solution>

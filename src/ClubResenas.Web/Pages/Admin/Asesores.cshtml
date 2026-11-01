@@ -1,0 +1,91 @@
+﻿@page
+@model ClubResenas.Web.Pages.Admin.AsesoresModel
+@using ClubResenas.Domain.Enums
+@{
+    ViewData["Title"] = "Asesores";
+}
+
+@functions {
+    static string Etiqueta(EstadoAsesor estado) => estado switch
+    {
+        EstadoAsesor.Pendiente => "Pendientes",
+        EstadoAsesor.Aprobado => "Aprobados",
+        _ => "Suspendidos"
+    };
+}
+
+<h1>Asesores</h1>
+
+@if (TempData["Mensaje"] is string mensaje)
+{
+    <div class="alert alert-success">@mensaje</div>
+}
+@if (TempData["Error"] is string error)
+{
+    <div class="alert alert-danger">@error</div>
+}
+
+<ul class="nav nav-pills mb-3">
+    @foreach (var estado in new[] { EstadoAsesor.Pendiente, EstadoAsesor.Aprobado, EstadoAsesor.Suspendido })
+    {
+        <li class="nav-item">
+            <a class="nav-link @(Model.Estado == estado ? "active" : "")"
+               asp-page="Asesores" asp-route-estado="@estado">@Etiqueta(estado)</a>
+        </li>
+    }
+</ul>
+
+@if (!Model.Filas.Any())
+{
+    <p class="text-muted">No hay asesores en este estado.</p>
+}
+else
+{
+    <table class="table align-middle">
+        <thead>
+            <tr>
+                <th>Nombre público</th>
+                <th>Correo</th>
+                <th>Solicitado</th>
+                <th>Biografía</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var fila in Model.Filas)
+            {
+                <tr>
+                    <td>
+                        @fila.Perfil.NombrePublico<br />
+                        <small class="text-muted">/@fila.Perfil.Slug</small>
+                    </td>
+                    <td>@fila.Correo</td>
+                    <td>@fila.Perfil.FechaCreacion.ToLocalTime().ToString("dd/MM/yyyy")</td>
+                    <td>@fila.Perfil.Biografia</td>
+                    <td class="text-end">
+                        @if (Model.Estado != EstadoAsesor.Aprobado)
+                        {
+                            <form method="post" asp-page-handler="Aprobar" class="d-inline">
+                                <input type="hidden" name="id" value="@fila.Perfil.Id" />
+                                <input type="hidden" name="filtro" value="@Model.Estado" />
+                                <button type="submit" class="btn btn-success btn-sm">
+                                    @(Model.Estado == EstadoAsesor.Suspendido ? "Reactivar" : "Aprobar")
+                                </button>
+                            </form>
+                        }
+                        @if (Model.Estado != EstadoAsesor.Suspendido)
+                        {
+                            <form method="post" asp-page-handler="Suspender" class="d-inline">
+                                <input type="hidden" name="id" value="@fila.Perfil.Id" />
+                                <input type="hidden" name="filtro" value="@Model.Estado" />
+                                <button type="submit" class="btn btn-outline-danger btn-sm">
+                                    @(Model.Estado == EstadoAsesor.Pendiente ? "Rechazar" : "Suspender")
+                                </button>
+                            </form>
+                        }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}

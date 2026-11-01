@@ -1,0 +1,96 @@
+﻿@page
+@model ClubResenas.Web.Areas.Identity.Pages.Account.Manage.PagosYSuscripcionesModel
+@using ClubResenas.Application.Suscripciones
+@using ClubResenas.Domain.Enums
+@addTagHelper *, Microsoft.AspNetCore.Mvc.TagHelpers
+@{
+    ViewData["Title"] = "Pagos y suscripciones";
+    Layout = "_Layout.cshtml";
+}
+
+@functions {
+    static (string Texto, string Clase, string Detalle) Describir(SuscripcionDto s)
+    {
+        var fecha = s.FechaVencimiento.ToLocalTime().ToString("dd/MM/yyyy");
+
+        if (s.Estado == EstadoSuscripcion.Activa && s.TieneAcceso)
+            return ("Activa", "text-bg-success", $"Se renueva el {fecha}");
+
+        if (s.Estado == EstadoSuscripcion.Activa)
+            return ("Renovación pendiente", "text-bg-warning", $"Venció el {fecha}");
+
+        if (s.Estado == EstadoSuscripcion.Cancelada && s.TieneAcceso)
+            return ("Cancelada", "text-bg-secondary", $"Conservas el acceso hasta el {fecha}");
+
+        return ("Vencida", "text-bg-dark", $"Venció el {fecha}");
+    }
+}
+
+<h3>Pagos y suscripciones</h3>
+
+<h5 class="mt-4">Mis suscripciones</h5>
+@if (!Model.Suscripciones.Any())
+{
+    <p class="text-muted">Aún no tienes suscripciones.</p>
+}
+else
+{
+    <div class="table-responsive">
+        <table class="table align-middle">
+            <thead>
+                <tr><th>Asesor</th><th>Plan</th><th>Estado</th><th>Detalle</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var s in Model.Suscripciones)
+                {
+                    var d = Describir(s);
+                    <tr>
+                        <td>@s.Asesor</td>
+                        <td>@s.Plan</td>
+                        <td><span class="badge @d.Clase">@d.Texto</span></td>
+                        <td>@d.Detalle</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@if (Model.EsAsesorActivo)
+{
+    <h5 class="mt-4">Mis predicciones publicadas</h5>
+    @if (!Model.Publicadas.Any())
+    {
+        <p class="text-muted">Aún no has publicado predicciones.</p>
+    }
+    else
+    {
+        <ul class="list-group mb-4">
+            @foreach (var r in Model.Publicadas)
+            {
+                <li class="list-group-item d-flex justify-content-between align-items-center">
+                    <div>
+                        <strong>@r.Titulo</strong><br />
+                        <small class="text-muted">
+                            @(r.Categoria ?? "Sin categoría") ·
+                            publicada el @r.FechaPublicacion?.ToLocalTime().ToString("dd/MM/yyyy")
+                        </small>
+                    </div>
+                    <span class="badge @(r.EsGratuita ? "text-bg-info" : "text-bg-primary")">
+                        @(r.EsGratuita ? "Gratuita" : "De pago")
+                    </span>
+                </li>
+            }
+        </ul>
+    }
+}
+
+<h5 class="mt-4">Métodos de pago e historial de cobros</h5>
+<div class="card col-lg-8">
+    <div class="card-body">
+        <p class="card-text text-muted mb-2">
+            Próximamente podrás administrar tus métodos de pago y consultar el historial de tus cobros.
+        </p>
+        <button type="button" class="btn btn-outline-secondary btn-sm" disabled>Administrar pagos</button>
+    </div>
+</div>

@@ -1,0 +1,70 @@
+﻿@page
+@model ClubResenas.Web.Areas.Identity.Pages.Account.Manage.TipoDeCuentaModel
+@using ClubResenas.Domain.Enums
+@addTagHelper *, Microsoft.AspNetCore.Mvc.TagHelpers
+@{
+    ViewData["Title"] = "Tipo de cuenta";
+    Layout = "_Layout.cshtml";
+}
+
+<h3>Tipo de cuenta</h3>
+
+<ul class="list-group mb-4 col-lg-8">
+    <li class="list-group-item d-flex justify-content-between align-items-center">
+        <div>
+            <strong>Cliente</strong><br />
+            <small class="text-muted">Puedes suscribirte a asesores y leer sus predicciones.</small>
+        </div>
+        <span class="badge text-bg-success">Activo</span>
+    </li>
+
+    <li class="list-group-item d-flex justify-content-between align-items-center">
+        <div>
+            <strong>Asesor</strong><br />
+            @if (Model.Perfil is null)
+            {
+                <small class="text-muted">
+                    Aún no eres asesor.
+                    <a asp-area="" asp-page="/Cuenta/SerAsesor">Quiero ser asesor</a>
+                </small>
+            }
+            else
+            {
+                <small class="text-muted">
+                    Perfil: @Model.Perfil.NombrePublico (<code>/p/@Model.Perfil.Slug</code>)
+                </small>
+            }
+        </div>
+
+        @if (Model.Perfil is null)
+        {
+            <span class="badge text-bg-secondary">No</span>
+        }
+        else if (Model.Perfil.Estado == EstadoAsesor.Pendiente)
+        {
+            <span class="badge text-bg-warning">Pendiente de aprobación</span>
+        }
+        else if (Model.Perfil.Estado == EstadoAsesor.Aprobado)
+        {
+            <span class="badge text-bg-success">Aprobado</span>
+        }
+        else
+        {
+            <span class="badge text-bg-danger">Suspendido</span>
+        }
+    </li>
+
+    @if (Model.EsAdministrador)
+    {
+        <li class="list-group-item d-flex justify-content-between align-items-center">
+            <div>
+                <strong>Administrador</strong><br />
+                <small class="text-muted">
+                    Puedes aprobar asesores desde
+                    <a asp-area="" asp-page="/Admin/Index">Administración</a>.
+                </small>
+            </div>
+            <span class="badge text-bg-primary">Sí</span>
+        </li>
+    }
+</ul>
