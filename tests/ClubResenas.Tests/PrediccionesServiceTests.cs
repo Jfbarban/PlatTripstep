@@ -16,8 +16,8 @@ public class PrediccionesServiceTests : IDisposable
     private readonly FakeTimeProvider _reloj = new(new DateTimeOffset(2026, 11, 1, 12, 0, 0, TimeSpan.Zero));
     private readonly PrediccionesService _servicio;
 
-    // u1 y u2: asesores aprobados (perfiles 1 y 2). u4: asesor pendiente (perfil 3).
-    // u3: usuario sin perfil. Categorías: 1 = Libros, 2 = Música.
+    // u1 y u2: asesores aprobados (perfiles 1 y 2). u4: asesor pendiente (perfil 3). u3: sin perfil.
+    // Competiciones: 1 = Fútbol - Liga MX, 2 = NBA.
     public PrediccionesServiceTests()
     {
         _conexion = new SqliteConnection("DataSource=:memory:");
@@ -37,8 +37,8 @@ public class PrediccionesServiceTests : IDisposable
             new PerfilAsesor { Id = 2, UsuarioId = "u2", NombrePublico = "Dos", Slug = "dos", Estado = EstadoAsesor.Aprobado },
             new PerfilAsesor { Id = 3, UsuarioId = "u4", NombrePublico = "Cuatro", Slug = "cuatro", Estado = EstadoAsesor.Pendiente });
         _db.Categorias.AddRange(
-            new Categoria { Id = 1, Nombre = "Libros", Slug = "libros" },
-            new Categoria { Id = 2, Nombre = "Música", Slug = "musica" });
+            new Categoria { Id = 1, Nombre = "Fútbol - Liga MX", Slug = "futbol-liga-mx" },
+            new Categoria { Id = 2, Nombre = "NBA", Slug = "nba" });
         _db.SaveChanges();
 
         var acceso = new AccesoPrediccionesService(_db, _reloj);
@@ -47,11 +47,12 @@ public class PrediccionesServiceTests : IDisposable
 
     // ---------- auxiliares ----------
 
-    private static DatosPrediccion Datos(string titulo = "Una gran predicción", bool gratuita = false, int? categoriaId = null) =>
-        new(titulo,
-            "Un resumen suficientemente largo para pasar la validación.",
-            new string('x', 60),
-            categoriaId, 4, null, gratuita);
+    private DateTime EnDias(double dias) => _reloj.GetUtcNow().UtcDateTime.AddDays(dias);
+
+    private DatosPrediccion Datos(string evento = "América vs Chivas", bool gratuita = false,
+        int categoriaId = 1, double diasAlEvento = 1) =>
+        new(evento, categoriaId, EnDias(diasAlEvento), "Resultado final",
+            "Gana América", 1.85m, 1.5m, "Análisis de prueba", gratuita);
 
     private void AsegurarPlan(int perfilId)
     {
@@ -61,12 +62,13 @@ public class PrediccionesServiceTests : IDisposable
         _db.SaveChanges();
     }
 
-    private async Task<int> CrearYPublicar(string usuario, string titulo, bool gratuita = true, int? categoriaId = null)
+    private async Task<int> CrearYPublicar(string usuario, string evento = "América vs Chivas",
+        bool gratuita = true, int categoriaId = 1, double diasAlEvento = 1)
     {
         if (!gratuita)
             AsegurarPlan(usuario == "u1" ? 1 : 2);
 
-        var creada = await _servicio.CrearAsync(usuario, Datos(titulo, gratuita, categoriaId));
+        var creada = await _servicio.CrearAsync(usuario, Datos(evento, gratuita, categoriaId, diasAlEvento));
         Assert.True(creada.Exito, creada.Error);
 
         var publicada = await _servicio.PublicarAsync(usuario, creada.Valor);
@@ -84,15 +86,16 @@ public class PrediccionesServiceTests : IDisposable
     // ---------- crear ----------
 
     [Fact]
-    public async Task Crear_AsesorAprobado_GuardaBorrador()
+    public async Task Crear_AsesorAprobado_GuardaBorradorPendiente()
     {
         var r = await _servicio.CrearAsync("u1", Datos());
 
         Assert.True(r.Exito, r.Error);
-        var prediccion = await _db.Predicciones.SingleAsync();
-        Assert.False(prediccion.Publicada);
-        Assert.Null(prediccion.FechaPublicacion);
-        Assert.Equal(1, prediccion.PerfilAsesorId);
+        var p = await _db.Predicciones.SingleAsync();
+        Assert.False(p.Publicada);
+        Assert.Equal(ResultadoPrediccion.Pendiente, p.Resultado);
+        Assert.Null(p.FechaPublicacion);
+        Assert.Equal(1, p.PerfilAsesorId);
     }
 
     [Theory]
@@ -107,18 +110,22 @@ public class PrediccionesServiceTests : IDisposable
     }
 
     [Theory]
-    [InlineData("ab", 4, null, null)]                                  // título muy corto
-    [InlineData("Título válido", 6, null, null)]                       // calificación fuera de rango
-    [InlineData("Título válido", 4, "javascript:alert(1)", null)]      // URL peligrosa
-    [InlineData("Título válido", 4, "ftp://ejemplo.com/foto.png", null)] // esquema no permitido
-    [InlineData("Título válido", 4, null, 999)]                        // categoría inexistente
-    public async Task Crear_ConDatosInvalidos_Falla(string titulo, int calificacion, string? imagenUrl, int? categoriaId)
+    [InlineData("ab", "Gana América", 1.85, 1.5, 1, 1)]                 // evento muy corto
+    [InlineData("América vs Chivas", "A", 1.85, 1.5, 1, 1)]             // selección muy corta
+    [InlineData("América vs Chivas", "Gana América", 1.0, 1.5, 1, 1)]   // cuota menor a 1.01
+    [InlineData("América vs Chivas", "Gana América", 1.85, 0, 1, 1)]    // cero unidades
+    [InlineData("América vs Chivas", "Gana América", 1.85, 11, 1, 1)]   // demasiadas unidades
+    [InlineData("América vs Chivas", "Gana América", 1.85, 1.5, 999, 1)] // competición inexistente
+    [InlineData("América vs Chivas", "Gana América", 1.85, 1.5, 1, -1)]  // evento en el pasado
+    [InlineData("América vs Chivas", "Gana América", 1.85, 1.5, 1, 400)] // evento a más de un año
+    public async Task Crear_ConDatosInvalidos_Falla(
+        string evento, string seleccion, double cuota, double unidades, int categoriaId, double dias)
     {
-        var datos = Datos(titulo) with
+        var datos = Datos(evento, categoriaId: categoriaId, diasAlEvento: dias) with
         {
-            Calificacion = (byte)calificacion,
-            ImagenUrl = imagenUrl,
-            CategoriaId = categoriaId
+            Seleccion = seleccion,
+            Cuota = (decimal)cuota,
+            Unidades = (decimal)unidades
         };
 
         var r = await _servicio.CrearAsync("u1", datos);
@@ -127,37 +134,49 @@ public class PrediccionesServiceTests : IDisposable
         Assert.Empty(await _db.Predicciones.ToListAsync());
     }
 
-    // ---------- editar ----------
+    // ---------- editar borrador ----------
 
     [Fact]
-    public async Task Editar_PrediccionPropia_CambiaLosDatos()
+    public async Task EditarBorrador_Propio_CambiaLosDatos()
     {
-        var id = (await _servicio.CrearAsync("u1", Datos("Original"))).Valor;
+        var id = (await _servicio.CrearAsync("u1", Datos())).Valor;
 
-        var r = await _servicio.EditarAsync("u1", id, Datos("Editada", gratuita: true, categoriaId: 1));
+        var r = await _servicio.EditarBorradorAsync("u1", id,
+            Datos("Pumas vs Cruz Azul", gratuita: true, categoriaId: 2));
 
         Assert.True(r.Exito, r.Error);
-        var prediccion = await _db.Predicciones.SingleAsync();
-        Assert.Equal("Editada", prediccion.Titulo);
-        Assert.True(prediccion.EsGratuita);
-        Assert.Equal(1, prediccion.CategoriaId);
+        var p = await _db.Predicciones.SingleAsync();
+        Assert.Equal("Pumas vs Cruz Azul", p.Evento);
+        Assert.True(p.EsGratuita);
+        Assert.Equal(2, p.CategoriaId);
     }
 
     [Fact]
-    public async Task Editar_PrediccionAjena_Falla()
+    public async Task EditarBorrador_Ajeno_Falla()
     {
-        var id = (await _servicio.CrearAsync("u1", Datos("Original"))).Valor;
+        var id = (await _servicio.CrearAsync("u1", Datos())).Valor;
 
-        var r = await _servicio.EditarAsync("u2", id, Datos("Robada"));
+        var r = await _servicio.EditarBorradorAsync("u2", id, Datos("Robado"));
 
         Assert.False(r.Exito);
-        Assert.Equal("Original", (await _db.Predicciones.SingleAsync()).Titulo);
+        Assert.Equal("América vs Chivas", (await _db.Predicciones.SingleAsync()).Evento);
+    }
+
+    [Fact]
+    public async Task EditarBorrador_YaPublicada_Falla()
+    {
+        var id = await CrearYPublicar("u1");
+
+        var r = await _servicio.EditarBorradorAsync("u1", id, Datos("Cambiado"));
+
+        Assert.False(r.Exito);
+        Assert.Equal("América vs Chivas", (await _db.Predicciones.SingleAsync()).Evento);
     }
 
     // ---------- publicar ----------
 
     [Fact]
-    public async Task Publicar_Gratuita_Funciona_YGuardaLaFecha()
+    public async Task Publicar_Gratuita_FuncionaYGuardaLaFecha()
     {
         var ahora = _reloj.GetUtcNow().UtcDateTime;
         var id = (await _servicio.CrearAsync("u1", Datos(gratuita: true))).Valor;
@@ -165,9 +184,9 @@ public class PrediccionesServiceTests : IDisposable
         var r = await _servicio.PublicarAsync("u1", id);
 
         Assert.True(r.Exito, r.Error);
-        var prediccion = await _db.Predicciones.SingleAsync();
-        Assert.True(prediccion.Publicada);
-        Assert.Equal<DateTime?>(ahora, prediccion.FechaPublicacion);
+        var p = await _db.Predicciones.SingleAsync();
+        Assert.True(p.Publicada);
+        Assert.Equal<DateTime?>(ahora, p.FechaPublicacion);
     }
 
     [Fact]
@@ -194,53 +213,142 @@ public class PrediccionesServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task Republicar_ConservaLaFechaOriginal()
+    public async Task Publicar_ConElEventoYaComenzado_Falla()
     {
-        var id = await CrearYPublicar("u1", "Mi predicción");
-        var original = (await _db.Predicciones.SingleAsync()).FechaPublicacion;
+        var id = (await _servicio.CrearAsync("u1", Datos(gratuita: true))).Valor;   // evento en 1 día
 
-        _reloj.Advance(TimeSpan.FromDays(5));
-        await _servicio.DespublicarAsync("u1", id);
-        await _servicio.PublicarAsync("u1", id);
+        _reloj.Advance(TimeSpan.FromDays(2));
+        var r = await _servicio.PublicarAsync("u1", id);
 
-        var prediccion = await _db.Predicciones.SingleAsync();
-        Assert.True(prediccion.Publicada);
-        Assert.Equal(original, prediccion.FechaPublicacion);
+        Assert.False(r.Exito);
+        Assert.False((await _db.Predicciones.SingleAsync()).Publicada);
     }
 
-    [Fact]
-    public async Task Despublicar_LaRetiraDelListadoPublico()
-    {
-        var id = await CrearYPublicar("u1", "Mi predicción");
-        Assert.Equal(1, (await _servicio.ListarPublicasAsync(new FiltroPredicciones())).Total);
-
-        await _servicio.DespublicarAsync("u1", id);
-
-        Assert.Equal(0, (await _servicio.ListarPublicasAsync(new FiltroPredicciones())).Total);
-    }
-
-    // ---------- eliminar ----------
+    // ---------- eliminar borrador ----------
 
     [Fact]
-    public async Task Eliminar_PrediccionPropia_Funciona()
+    public async Task EliminarBorrador_Funciona()
     {
         var id = (await _servicio.CrearAsync("u1", Datos())).Valor;
 
-        var r = await _servicio.EliminarAsync("u1", id);
+        var r = await _servicio.EliminarBorradorAsync("u1", id);
 
         Assert.True(r.Exito, r.Error);
         Assert.Empty(await _db.Predicciones.ToListAsync());
     }
 
     [Fact]
-    public async Task Eliminar_PrediccionAjena_Falla()
+    public async Task EliminarBorrador_YaPublicada_Falla()
     {
-        var id = (await _servicio.CrearAsync("u1", Datos())).Valor;
+        var id = await CrearYPublicar("u1");
 
-        var r = await _servicio.EliminarAsync("u2", id);
+        var r = await _servicio.EliminarBorradorAsync("u1", id);
 
         Assert.False(r.Exito);
         Assert.Single(await _db.Predicciones.ToListAsync());
+    }
+
+    // ---------- resultado ----------
+
+    [Fact]
+    public async Task RegistrarResultado_DespuesDelEvento_Funciona()
+    {
+        var id = await CrearYPublicar("u1");
+
+        _reloj.Advance(TimeSpan.FromDays(2));
+        var r = await _servicio.RegistrarResultadoAsync("u1", id, ResultadoPrediccion.Ganada);
+
+        Assert.True(r.Exito, r.Error);
+        var p = await _db.Predicciones.SingleAsync();
+        Assert.Equal(ResultadoPrediccion.Ganada, p.Resultado);
+        Assert.NotNull(p.FechaResultado);
+    }
+
+    [Fact]
+    public async Task RegistrarResultado_AntesDelEvento_Falla()
+    {
+        var id = await CrearYPublicar("u1");
+
+        var r = await _servicio.RegistrarResultadoAsync("u1", id, ResultadoPrediccion.Ganada);
+
+        Assert.False(r.Exito);
+        Assert.Equal(ResultadoPrediccion.Pendiente, (await _db.Predicciones.SingleAsync()).Resultado);
+    }
+
+    [Fact]
+    public async Task RegistrarResultado_SoloSePuedeUnaVez()
+    {
+        var id = await CrearYPublicar("u1");
+        _reloj.Advance(TimeSpan.FromDays(2));
+        await _servicio.RegistrarResultadoAsync("u1", id, ResultadoPrediccion.Ganada);
+
+        var segundo = await _servicio.RegistrarResultadoAsync("u1", id, ResultadoPrediccion.Perdida);
+
+        Assert.False(segundo.Exito);
+        Assert.Equal(ResultadoPrediccion.Ganada, (await _db.Predicciones.SingleAsync()).Resultado);
+    }
+
+    [Theory]
+    [InlineData(ResultadoPrediccion.Pendiente)]
+    [InlineData(ResultadoPrediccion.Anulada)]
+    public async Task RegistrarResultado_ConValoresNoPermitidos_Falla(ResultadoPrediccion resultado)
+    {
+        var id = await CrearYPublicar("u1");
+        _reloj.Advance(TimeSpan.FromDays(2));
+
+        var r = await _servicio.RegistrarResultadoAsync("u1", id, resultado);
+
+        Assert.False(r.Exito);
+    }
+
+    [Fact]
+    public async Task RegistrarResultado_DePrediccionAjena_Falla()
+    {
+        var id = await CrearYPublicar("u1");
+        _reloj.Advance(TimeSpan.FromDays(2));
+
+        var r = await _servicio.RegistrarResultadoAsync("u2", id, ResultadoPrediccion.Ganada);
+
+        Assert.False(r.Exito);
+        Assert.Equal(ResultadoPrediccion.Pendiente, (await _db.Predicciones.SingleAsync()).Resultado);
+    }
+
+    // ---------- anular ----------
+
+    [Fact]
+    public async Task Anular_AntesDelEvento_Funciona()
+    {
+        var id = await CrearYPublicar("u1");
+
+        var r = await _servicio.AnularAsync("u1", id);
+
+        Assert.True(r.Exito, r.Error);
+        Assert.Equal(ResultadoPrediccion.Anulada, (await _db.Predicciones.SingleAsync()).Resultado);
+    }
+
+    [Fact]
+    public async Task Anular_DespuesDeIniciado_Falla()
+    {
+        var id = await CrearYPublicar("u1");
+
+        _reloj.Advance(TimeSpan.FromDays(2));
+        var r = await _servicio.AnularAsync("u1", id);
+
+        Assert.False(r.Exito);
+        Assert.Equal(ResultadoPrediccion.Pendiente, (await _db.Predicciones.SingleAsync()).Resultado);
+    }
+
+    [Fact]
+    public async Task Anular_UnaPrediccionConResultado_Falla()
+    {
+        var id = await CrearYPublicar("u1");
+        _reloj.Advance(TimeSpan.FromDays(2));
+        await _servicio.RegistrarResultadoAsync("u1", id, ResultadoPrediccion.Ganada);
+
+        var r = await _servicio.AnularAsync("u1", id);
+
+        Assert.False(r.Exito);
+        Assert.Equal(ResultadoPrediccion.Ganada, (await _db.Predicciones.SingleAsync()).Resultado);
     }
 
     // ---------- listado público ----------
@@ -256,74 +364,100 @@ public class PrediccionesServiceTests : IDisposable
         var lista = await _servicio.ListarPublicasAsync(new FiltroPredicciones());
 
         Assert.Equal(1, lista.Total);
-        Assert.Equal("Publicada de uno", lista.Items.Single().Titulo);
+        Assert.Equal("Publicada de uno", lista.Items.Single().Evento);
     }
 
     [Fact]
-    public async Task ListarPublicas_FiltraPorCategoriaAsesorYTexto()
+    public async Task ListarPublicas_FiltraPorCompeticionAsesorYTexto()
     {
-        await CrearYPublicar("u1", "Una predicción de libro", categoriaId: 1);
-        await CrearYPublicar("u1", "Una predicción de pizza", categoriaId: 2);
-        await CrearYPublicar("u2", "Otra predicción de dos");
+        await CrearYPublicar("u1", "América vs Chivas", categoriaId: 1);
+        await CrearYPublicar("u1", "Lakers vs Celtics", categoriaId: 2);
+        await CrearYPublicar("u2", "Pumas vs Toluca", categoriaId: 1);
 
-        var porCategoria = await _servicio.ListarPublicasAsync(new FiltroPredicciones(SlugCategoria: "libros"));
-        Assert.Equal("Una predicción de libro", porCategoria.Items.Single().Titulo);
+        var porCompeticion = await _servicio.ListarPublicasAsync(new FiltroPredicciones(SlugCategoria: "nba"));
+        Assert.Equal("Lakers vs Celtics", porCompeticion.Items.Single().Evento);
 
-        var porTexto = await _servicio.ListarPublicasAsync(new FiltroPredicciones(Texto: "pizza"));
-        Assert.Equal("Una predicción de pizza", porTexto.Items.Single().Titulo);
+        var porTexto = await _servicio.ListarPublicasAsync(new FiltroPredicciones(Texto: "Pumas"));
+        Assert.Equal("Pumas vs Toluca", porTexto.Items.Single().Evento);
 
         var porAsesor = await _servicio.ListarPublicasAsync(new FiltroPredicciones(SlugAsesor: "dos"));
-        Assert.Equal("Otra predicción de dos", porAsesor.Items.Single().Titulo);
+        Assert.Equal("Pumas vs Toluca", porAsesor.Items.Single().Evento);
     }
 
     [Fact]
-    public async Task ListarPublicas_PaginaYOrdenaDeLaMasNuevaALaMasAntigua()
+    public async Task ListarPublicas_LaBusquedaNoMiraLaSeleccion()
+    {
+        await CrearYPublicar("u1", "América vs Chivas");   // la selección es "Gana América"
+
+        var porSeleccion = await _servicio.ListarPublicasAsync(new FiltroPredicciones(Texto: "Gana"));
+        var porEvento = await _servicio.ListarPublicasAsync(new FiltroPredicciones(Texto: "Chivas"));
+
+        Assert.Equal(0, porSeleccion.Total);
+        Assert.Equal(1, porEvento.Total);
+    }
+
+    [Fact]
+    public async Task ListarPublicas_PaginaYOrdenaPorFechaDeEventoDescendente()
     {
         for (var i = 1; i <= 5; i++)
-        {
-            await CrearYPublicar("u1", $"Prediccion {i}");
-            _reloj.Advance(TimeSpan.FromMinutes(1));
-        }
+            await CrearYPublicar("u1", $"Partido {i}", diasAlEvento: i);
 
         var pagina2 = await _servicio.ListarPublicasAsync(new FiltroPredicciones(Pagina: 2, TamanoPagina: 2));
 
         Assert.Equal(5, pagina2.Total);
         Assert.Equal(3, pagina2.TotalPaginas);
-        Assert.Equal(new[] { "Prediccion 3", "Prediccion 2" }, pagina2.Items.Select(r => r.Titulo));
+        Assert.Equal(new[] { "Partido 3", "Partido 2" }, pagina2.Items.Select(p => p.Evento));
+    }
+
+    [Fact]
+    public async Task ListarPublicas_RangoDeFechasYProximosPrimero()
+    {
+        for (var i = 1; i <= 3; i++)
+            await CrearYPublicar("u1", $"Partido {i}", diasAlEvento: i);
+
+        var filtro = new FiltroPredicciones(Desde: EnDias(1.5), Hasta: EnDias(3.5), MasProximosPrimero: true);
+        var lista = await _servicio.ListarPublicasAsync(filtro);
+
+        Assert.Equal(new[] { "Partido 2", "Partido 3" }, lista.Items.Select(p => p.Evento));
     }
 
     // ---------- lectura ----------
 
     [Fact]
-    public async Task Leer_GratuitaSinSesion_DevuelveElContenido()
+    public async Task Leer_Gratuita_SinSesion_DevuelveTodo()
     {
-        var id = await CrearYPublicar("u1", "Gratis para todos");
+        var id = await CrearYPublicar("u1", gratuita: true);
 
         var lectura = await _servicio.LeerAsync(id, null, false);
 
         Assert.NotNull(lectura);
         Assert.True(lectura!.PuedeLeer);
-        Assert.Equal(new string('x', 60), lectura.Contenido);
+        Assert.Equal("Gana América", lectura.Seleccion);
+        Assert.Equal(1.85m, lectura.Cuota);
+        Assert.Equal(1.5m, lectura.Unidades);
     }
 
     [Fact]
-    public async Task Leer_DePagoSinSuscripcion_DevuelveResumenPeroNuncaElContenido()
+    public async Task Leer_DePagoSinSuscripcion_NuncaDevuelveLoProtegido()
     {
-        var id = await CrearYPublicar("u1", "Solo para suscriptores", gratuita: false);
+        var id = await CrearYPublicar("u1", gratuita: false);
 
         var lectura = await _servicio.LeerAsync(id, "u3", false);
 
         Assert.NotNull(lectura);
         Assert.False(lectura!.PuedeLeer);
-        Assert.Null(lectura.Contenido);
-        Assert.False(string.IsNullOrEmpty(lectura.Resumen));
+        Assert.Equal("América vs Chivas", lectura.Evento);   // lo público sí se ve
+        Assert.Null(lectura.Seleccion);
+        Assert.Null(lectura.Cuota);
+        Assert.Null(lectura.Unidades);
+        Assert.Null(lectura.Analisis);
         Assert.Equal(MotivoAcceso.RequiereSuscripcion, lectura.Motivo);
     }
 
     [Fact]
-    public async Task Leer_DePagoConSuscripcionActiva_DevuelveElContenido()
+    public async Task Leer_DePagoConSuscripcionActiva_DevuelveTodo()
     {
-        var id = await CrearYPublicar("u1", "Solo para suscriptores", gratuita: false);
+        var id = await CrearYPublicar("u1", gratuita: false);
         var plan = await _db.Planes.FirstAsync();
         var ahora = _reloj.GetUtcNow().UtcDateTime;
 
@@ -342,7 +476,7 @@ public class PrediccionesServiceTests : IDisposable
 
         Assert.NotNull(lectura);
         Assert.True(lectura!.PuedeLeer);
-        Assert.NotNull(lectura.Contenido);
+        Assert.Equal("Gana América", lectura.Seleccion);
     }
 
     [Fact]
@@ -355,19 +489,18 @@ public class PrediccionesServiceTests : IDisposable
 
         var delAutor = await _servicio.LeerAsync(id, "u1", false);
         Assert.NotNull(delAutor);
-        Assert.True(delAutor!.PuedeLeer);
-        Assert.Equal(MotivoAcceso.EsAutor, delAutor.Motivo);
+        Assert.Equal(MotivoAcceso.EsAutor, delAutor!.Motivo);
     }
 
     [Fact]
     public async Task Leer_AsesorSuspendido_SoloLoVeUnAdministrador()
     {
-        var id = await CrearYPublicar("u1", "Publicada");
+        var id = await CrearYPublicar("u1");
         await SuspenderPerfil(1);
 
         Assert.Null(await _servicio.LeerAsync(id, "u3", false));
-        Assert.Null(await _servicio.LeerAsync(id, "u1", false));   // ni su propio autor suspendido
-        Assert.NotNull(await _servicio.LeerAsync(id, "u3", true)); // administrador
+        Assert.Null(await _servicio.LeerAsync(id, "u1", false));
+        Assert.NotNull(await _servicio.LeerAsync(id, "u3", true));
     }
 
     [Fact]
@@ -376,7 +509,7 @@ public class PrediccionesServiceTests : IDisposable
         Assert.Null(await _servicio.LeerAsync(999, "u3", false));
     }
 
-    // ---------- listados del asesor y categorías ----------
+    // ---------- panel del asesor ----------
 
     [Fact]
     public async Task ListarMisPredicciones_SoloLasPropias_IncluyendoBorradores()
@@ -388,16 +521,8 @@ public class PrediccionesServiceTests : IDisposable
         var mias = await _servicio.ListarMisPrediccionesAsync("u1");
 
         Assert.Equal(2, mias.Count);
-        Assert.DoesNotContain(mias, r => r.Titulo == "De otro asesor");
-        Assert.Contains(mias, r => !r.Publicada);
-    }
-
-    [Fact]
-    public async Task ListarCategorias_OrdenadasPorNombre()
-    {
-        var categorias = await _servicio.ListarCategoriasAsync();
-
-        Assert.Equal(new[] { "Libros", "Música" }, categorias.Select(c => c.Nombre));
+        Assert.DoesNotContain(mias, p => p.Evento == "De otro asesor");
+        Assert.Contains(mias, p => !p.Publicada);
     }
 
     public void Dispose()

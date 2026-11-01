@@ -1,10 +1,18 @@
 ﻿using ClubResenas.Application;
+using ClubResenas.Application.Common;
 using ClubResenas.Infrastructure;
 using ClubResenas.Infrastructure.Persistence;
 using ClubResenas.Web.Workers;
 using Microsoft.AspNetCore.Identity;
+using System.Globalization;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// Cultura fija: el punto decimal de la cuota (1.85) se interpreta igual en cualquier servidor
+CultureInfo.DefaultThreadCurrentCulture = new CultureInfo("es-MX");
+CultureInfo.DefaultThreadCurrentUICulture = new CultureInfo("es-MX");
+
+builder.Services.AddSingleton(new ZonaHoraria(builder.Configuration["ZonaHoraria"]));
 
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);

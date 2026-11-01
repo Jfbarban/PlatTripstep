@@ -229,16 +229,20 @@ namespace ClubResenas.Infrastructure.Persistence.Migrations
                     Id = table.Column<int>(type: "int", nullable: false)
                         .Annotation("SqlServer:Identity", "1, 1"),
                     PerfilAsesorId = table.Column<int>(type: "int", nullable: false),
-                    CategoriaId = table.Column<int>(type: "int", nullable: true),
-                    Titulo = table.Column<string>(type: "nvarchar(200)", maxLength: 200, nullable: false),
-                    Resumen = table.Column<string>(type: "nvarchar(600)", maxLength: 600, nullable: false),
-                    Contenido = table.Column<string>(type: "nvarchar(max)", nullable: false),
-                    Calificacion = table.Column<byte>(type: "tinyint", nullable: true),
-                    ImagenUrl = table.Column<string>(type: "nvarchar(500)", maxLength: 500, nullable: true),
+                    CategoriaId = table.Column<int>(type: "int", nullable: false),
+                    Evento = table.Column<string>(type: "nvarchar(200)", maxLength: 200, nullable: false),
+                    FechaEvento = table.Column<DateTime>(type: "datetime2", nullable: false),
+                    Mercado = table.Column<string>(type: "nvarchar(100)", maxLength: 100, nullable: false),
                     EsGratuita = table.Column<bool>(type: "bit", nullable: false),
+                    Seleccion = table.Column<string>(type: "nvarchar(200)", maxLength: 200, nullable: false),
+                    Cuota = table.Column<decimal>(type: "decimal(6,2)", precision: 6, scale: 2, nullable: false),
+                    Unidades = table.Column<decimal>(type: "decimal(5,2)", precision: 5, scale: 2, nullable: false),
+                    Analisis = table.Column<string>(type: "nvarchar(max)", maxLength: 5000, nullable: true),
                     Publicada = table.Column<bool>(type: "bit", nullable: false),
                     FechaCreacion = table.Column<DateTime>(type: "datetime2", nullable: false),
-                    FechaPublicacion = table.Column<DateTime>(type: "datetime2", nullable: true)
+                    FechaPublicacion = table.Column<DateTime>(type: "datetime2", nullable: true),
+                    Resultado = table.Column<int>(type: "int", nullable: false),
+                    FechaResultado = table.Column<DateTime>(type: "datetime2", nullable: true)
                 },
                 constraints: table =>
                 {
@@ -248,7 +252,7 @@ namespace ClubResenas.Infrastructure.Persistence.Migrations
                         column: x => x.CategoriaId,
                         principalTable: "Categorias",
                         principalColumn: "Id",
-                        onDelete: ReferentialAction.SetNull);
+                        onDelete: ReferentialAction.Restrict);
                     table.ForeignKey(
                         name: "FK_Predicciones_PerfilesAsesor_PerfilAsesorId",
                         column: x => x.PerfilAsesorId,
@@ -396,9 +400,9 @@ namespace ClubResenas.Infrastructure.Persistence.Migrations
                 column: "CategoriaId");
 
             migrationBuilder.CreateIndex(
-                name: "IX_Predicciones_PerfilAsesorId_Publicada_FechaPublicacion",
+                name: "IX_Predicciones_PerfilAsesorId_Publicada_FechaEvento",
                 table: "Predicciones",
-                columns: new[] { "PerfilAsesorId", "Publicada", "FechaPublicacion" });
+                columns: new[] { "PerfilAsesorId", "Publicada", "FechaEvento" });
 
             migrationBuilder.CreateIndex(
                 name: "IX_Suscripciones_PerfilAsesorId",

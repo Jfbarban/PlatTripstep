@@ -19,22 +19,21 @@ public class PrediccionesService : IPrediccionesService
         _reloj = reloj;
     }
 
-    // =====================  PUBLICADOR  =====================
+    private DateTime Ahora() => _reloj.GetUtcNow().UtcDateTime;
+
+    // =====================  ASESOR  =====================
 
     public async Task<Resultado<int>> CrearAsync(string usuarioId, DatosPrediccion datos, CancellationToken ct = default)
     {
-        var error = await ValidarAsync(datos, ct);
+        var ahora = Ahora();
+
+        var error = await ValidarAsync(datos, ahora, ct);
         if (error is not null) return Resultado<int>.Falla(error);
 
         var (perfil, errorPerfil) = await ObtenerPerfilAprobadoAsync(usuarioId, ct);
         if (perfil is null) return Resultado<int>.Falla(errorPerfil!);
 
-        var prediccion = new Prediccion
-        {
-            PerfilAsesorId = perfil.Id,
-            FechaCreacion = _reloj.GetUtcNow().UtcDateTime,
-            Publicada = false
-        };
+        var prediccion = new Prediccion { PerfilAsesorId = perfil.Id, FechaCreacion = ahora };
         Aplicar(prediccion, datos);
 
         _db.Predicciones.Add(prediccion);
@@ -42,13 +41,19 @@ public class PrediccionesService : IPrediccionesService
         return Resultado<int>.Ok(prediccion.Id);
     }
 
-    public async Task<Resultado> EditarAsync(string usuarioId, int prediccionId, DatosPrediccion datos, CancellationToken ct = default)
+    public async Task<Resultado> EditarBorradorAsync(
+        string usuarioId, int prediccionId, DatosPrediccion datos, CancellationToken ct = default)
     {
-        var error = await ValidarAsync(datos, ct);
+        var error = await ValidarAsync(datos, Ahora(), ct);
         if (error is not null) return Resultado.Falla(error);
 
-        var (prediccion, errorPrediccion) = await ObtenerPrediccionPropiaAsync(usuarioId, prediccionId, ct);
-        if (prediccion is null) return Resultado.Falla(errorPrediccion!);
+        var (prediccion, errorPropia) = await ObtenerPropiaAsync(usuarioId, prediccionId, ct);
+        if (prediccion is null) return Resultado.Falla(errorPropia!);
+
+        if (prediccion.Publicada)
+            return Resultado.Falla(
+                "Una predicción publicada no se puede editar. Si hay un error, anúlala antes de que " +
+                "empiece el evento y publica una nueva.");
 
         Aplicar(prediccion, datos);
         await _db.SaveChangesAsync(ct);
@@ -57,10 +62,14 @@ public class PrediccionesService : IPrediccionesService
 
     public async Task<Resultado> PublicarAsync(string usuarioId, int prediccionId, CancellationToken ct = default)
     {
-        var (prediccion, error) = await ObtenerPrediccionPropiaAsync(usuarioId, prediccionId, ct);
+        var (prediccion, error) = await ObtenerPropiaAsync(usuarioId, prediccionId, ct);
         if (prediccion is null) return Resultado.Falla(error!);
 
         if (prediccion.Publicada) return Resultado.Ok();
+
+        var ahora = Ahora();
+        if (prediccion.FechaEvento <= ahora)
+            return Resultado.Falla("El evento ya comenzó: no se puede publicar una predicción sobre él.");
 
         if (!prediccion.EsGratuita)
         {
@@ -70,32 +79,78 @@ public class PrediccionesService : IPrediccionesService
             if (!hayPlanActivo)
                 return Resultado.Falla(
                     "Para publicar una predicción de pago necesitas al menos un plan activo. " +
-                    "Crea uno primero o marca la predicción como gratuita.");
+                    "Crea uno primero o márcala como gratuita.");
         }
 
         prediccion.Publicada = true;
-        prediccion.FechaPublicacion ??= _reloj.GetUtcNow().UtcDateTime;   // solo la primera vez
+        prediccion.FechaPublicacion = ahora;
 
         await _db.SaveChangesAsync(ct);
         return Resultado.Ok();
     }
 
-    public async Task<Resultado> DespublicarAsync(string usuarioId, int prediccionId, CancellationToken ct = default)
+    public async Task<Resultado> EliminarBorradorAsync(string usuarioId, int prediccionId, CancellationToken ct = default)
     {
-        var (prediccion, error) = await ObtenerPrediccionPropiaAsync(usuarioId, prediccionId, ct);
+        var (prediccion, error) = await ObtenerPropiaAsync(usuarioId, prediccionId, ct);
         if (prediccion is null) return Resultado.Falla(error!);
 
-        prediccion.Publicada = false;
-        await _db.SaveChangesAsync(ct);
-        return Resultado.Ok();
-    }
-
-    public async Task<Resultado> EliminarAsync(string usuarioId, int prediccionId, CancellationToken ct = default)
-    {
-        var (prediccion, error) = await ObtenerPrediccionPropiaAsync(usuarioId, prediccionId, ct);
-        if (prediccion is null) return Resultado.Falla(error!);
+        if (prediccion.Publicada)
+            return Resultado.Falla("Las predicciones publicadas no se eliminan; si es necesario, puedes anularlas.");
 
         _db.Predicciones.Remove(prediccion);
+        await _db.SaveChangesAsync(ct);
+        return Resultado.Ok();
+    }
+
+    public async Task<Resultado> RegistrarResultadoAsync(
+        string usuarioId, int prediccionId, ResultadoPrediccion resultado, CancellationToken ct = default)
+    {
+        if (resultado is not (ResultadoPrediccion.Ganada or ResultadoPrediccion.Perdida or ResultadoPrediccion.Nula))
+            return Resultado.Falla("El resultado debe ser ganada, perdida o nula. Para retirar una predicción usa Anular.");
+
+        var (prediccion, error) = await ObtenerPropiaAsync(usuarioId, prediccionId, ct);
+        if (prediccion is null) return Resultado.Falla(error!);
+
+        if (!prediccion.Publicada)
+            return Resultado.Falla("Solo se registra el resultado de predicciones publicadas.");
+
+        if (prediccion.Resultado != ResultadoPrediccion.Pendiente)
+            return Resultado.Falla("Esta predicción ya tiene resultado. Si hay un error, contacta a un administrador.");
+
+        var ahora = Ahora();
+        if (prediccion.FechaEvento > ahora)
+            return Resultado.Falla("El evento aún no ha comenzado: todavía no se puede registrar el resultado.");
+
+        prediccion.Resultado = resultado;
+        prediccion.FechaResultado = ahora;
+
+        await _db.SaveChangesAsync(ct);
+        return Resultado.Ok();
+    }
+
+    public async Task<Resultado> AnularAsync(string usuarioId, int prediccionId, CancellationToken ct = default)
+    {
+        var (prediccion, error) = await ObtenerPropiaAsync(usuarioId, prediccionId, ct);
+        if (prediccion is null) return Resultado.Falla(error!);
+
+        if (!prediccion.Publicada)
+            return Resultado.Falla("Un borrador no se anula, se elimina.");
+
+        if (prediccion.Resultado == ResultadoPrediccion.Anulada)
+            return Resultado.Ok();
+
+        if (prediccion.Resultado != ResultadoPrediccion.Pendiente)
+            return Resultado.Falla("No se puede anular una predicción que ya tiene resultado.");
+
+        var ahora = Ahora();
+        if (prediccion.FechaEvento <= ahora)
+            return Resultado.Falla(
+                "El evento ya comenzó: solo puedes registrar su resultado " +
+                "(si fue suspendido, márcalo como nula).");
+
+        prediccion.Resultado = ResultadoPrediccion.Anulada;
+        prediccion.FechaResultado = ahora;
+
         await _db.SaveChangesAsync(ct);
         return Resultado.Ok();
     }
@@ -104,88 +159,96 @@ public class PrediccionesService : IPrediccionesService
     {
         return await _db.Predicciones
             .AsNoTracking()
-            .Where(r => r.PerfilAsesor.UsuarioId == usuarioId)
-            .OrderByDescending(r => r.FechaCreacion)
-            .Select(r => new PrediccionPropiaDto(
-                r.Id, r.Titulo, r.Publicada, r.EsGratuita,
-                r.Categoria != null ? r.Categoria.Nombre : null,
-                r.FechaCreacion, r.FechaPublicacion))
+            .Where(p => p.PerfilAsesor.UsuarioId == usuarioId)
+            .OrderByDescending(p => p.FechaEvento)
+            .Select(p => new PrediccionPropiaDto(
+                p.Id, p.Evento, p.Categoria.Nombre, p.FechaEvento, p.Mercado,
+                p.EsGratuita, p.Publicada, p.Resultado, p.FechaCreacion))
             .ToListAsync(ct);
     }
 
     public async Task<PrediccionEdicionDto?> ObtenerParaEditarAsync(string usuarioId, int prediccionId, CancellationToken ct = default)
     {
-        var (prediccion, _) = await ObtenerPrediccionPropiaAsync(usuarioId, prediccionId, ct);
-        if (prediccion is null) return null;
+        var (p, _) = await ObtenerPropiaAsync(usuarioId, prediccionId, ct);
+        if (p is null) return null;
 
         return new PrediccionEdicionDto(
-            prediccion.Id, prediccion.Titulo, prediccion.Resumen, prediccion.Contenido, prediccion.CategoriaId,
-            prediccion.Calificacion, prediccion.ImagenUrl, prediccion.EsGratuita, prediccion.Publicada);
+            p.Id, p.Evento, p.CategoriaId, p.FechaEvento, p.Mercado, p.Seleccion, p.Cuota,
+            p.Unidades, p.Analisis, p.EsGratuita, p.Publicada, p.Resultado);
     }
 
-    // =====================  LECTORES  =====================
+    // =====================  CLIENTES Y PÚBLICO  =====================
 
-    public async Task<ResultadoPaginado<PrediccionResumenDto>> ListarPublicasAsync(FiltroPredicciones filtro, CancellationToken ct = default)
+    public async Task<ResultadoPaginado<PrediccionResumenDto>> ListarPublicasAsync(
+        FiltroPredicciones filtro, CancellationToken ct = default)
     {
         var consulta = _db.Predicciones
             .AsNoTracking()
-            .Where(r => r.Publicada && r.PerfilAsesor.Estado == EstadoAsesor.Aprobado);
+            .Where(p => p.Publicada && p.PerfilAsesor.Estado == EstadoAsesor.Aprobado);
 
         if (!string.IsNullOrWhiteSpace(filtro.SlugAsesor))
-            consulta = consulta.Where(r => r.PerfilAsesor.Slug == filtro.SlugAsesor);
+            consulta = consulta.Where(p => p.PerfilAsesor.Slug == filtro.SlugAsesor);
 
         if (!string.IsNullOrWhiteSpace(filtro.SlugCategoria))
-            consulta = consulta.Where(r => r.Categoria != null && r.Categoria.Slug == filtro.SlugCategoria);
+            consulta = consulta.Where(p => p.Categoria.Slug == filtro.SlugCategoria);
 
         if (!string.IsNullOrWhiteSpace(filtro.Texto))
         {
+            // Solo se busca en el evento: buscar en la selección permitiría adivinar picks de pago
             var texto = filtro.Texto.Trim();
-            consulta = consulta.Where(r => r.Titulo.Contains(texto) || r.Resumen.Contains(texto));
+            consulta = consulta.Where(p => p.Evento.Contains(texto));
         }
+
+        if (filtro.Desde is DateTime desde)
+            consulta = consulta.Where(p => p.FechaEvento >= desde);
+
+        if (filtro.Hasta is DateTime hasta)
+            consulta = consulta.Where(p => p.FechaEvento < hasta);
+
+        var ordenada = filtro.MasProximosPrimero
+            ? consulta.OrderBy(p => p.FechaEvento).ThenBy(p => p.Id)
+            : consulta.OrderByDescending(p => p.FechaEvento).ThenByDescending(p => p.Id);
 
         var pagina = Math.Max(1, filtro.Pagina);
         var tamano = Math.Clamp(filtro.TamanoPagina, 1, 50);
 
         var total = await consulta.CountAsync(ct);
 
-        var items = await consulta
-            .OrderByDescending(r => r.FechaPublicacion)
-            .ThenByDescending(r => r.Id)
+        var items = await ordenada
             .Skip((pagina - 1) * tamano)
             .Take(tamano)
-            .Select(r => new PrediccionResumenDto(
-                r.Id, r.Titulo, r.Resumen, r.Calificacion, r.ImagenUrl, r.EsGratuita,
-                r.Categoria != null ? r.Categoria.Nombre : null,
-                r.PerfilAsesor.NombrePublico, r.PerfilAsesor.Slug,
-                r.FechaPublicacion))
+            .Select(p => new PrediccionResumenDto(
+                p.Id, p.Evento, p.Categoria.Nombre, p.FechaEvento, p.Mercado, p.EsGratuita,
+                p.Resultado, p.PerfilAsesor.NombrePublico, p.PerfilAsesor.Slug, p.FechaPublicacion))
             .ToListAsync(ct);
 
         return new ResultadoPaginado<PrediccionResumenDto>(items, total, pagina, tamano);
     }
 
-    public async Task<LecturaPrediccionDto?> LeerAsync(int prediccionId, string? usuarioId, bool esAdministrador, CancellationToken ct = default)
+    public async Task<LecturaPrediccionDto?> LeerAsync(
+        int prediccionId, string? usuarioId, bool esAdministrador, CancellationToken ct = default)
     {
         var acceso = await _acceso.VerificarAsync(prediccionId, usuarioId, esAdministrador, ct);
         if (acceso.Motivo == MotivoAcceso.PrediccionNoEncontrada)
             return null;
 
-        // Se consultan los datos SIN el contenido completo
+        // Primero solo los datos públicos
         var datos = await _db.Predicciones
             .AsNoTracking()
-            .Where(r => r.Id == prediccionId)
-            .Select(r => new
+            .Where(p => p.Id == prediccionId)
+            .Select(p => new
             {
-                r.Id,
-                r.Titulo,
-                r.Resumen,
-                r.Calificacion,
-                r.ImagenUrl,
-                r.EsGratuita,
-                r.FechaPublicacion,
-                Categoria = r.Categoria != null ? r.Categoria.Nombre : null,
-                Asesor = r.PerfilAsesor.NombrePublico,
-                Slug = r.PerfilAsesor.Slug,
-                EstadoPerfil = r.PerfilAsesor.Estado
+                p.Id,
+                p.Evento,
+                p.FechaEvento,
+                p.Mercado,
+                p.EsGratuita,
+                p.Resultado,
+                p.FechaPublicacion,
+                Categoria = p.Categoria.Nombre,
+                Asesor = p.PerfilAsesor.NombrePublico,
+                Slug = p.PerfilAsesor.Slug,
+                EstadoPerfil = p.PerfilAsesor.Estado
             })
             .FirstOrDefaultAsync(ct);
 
@@ -196,21 +259,28 @@ public class PrediccionesService : IPrediccionesService
         if (datos.EstadoPerfil != EstadoAsesor.Aprobado && !esAdministrador)
             return null;
 
-        // El contenido solo se lee de la base si el acceso está permitido
-        string? contenido = null;
+        // Lo protegido solo se lee de la base de datos si el acceso está permitido
+        string? seleccion = null, analisis = null;
+        decimal? cuota = null, unidades = null;
+
         if (acceso.Permitido)
         {
-            contenido = await _db.Predicciones
+            var secreto = await _db.Predicciones
                 .AsNoTracking()
-                .Where(r => r.Id == prediccionId)
-                .Select(r => r.Contenido)
+                .Where(p => p.Id == prediccionId)
+                .Select(p => new { p.Seleccion, p.Cuota, p.Unidades, p.Analisis })
                 .FirstAsync(ct);
+
+            seleccion = secreto.Seleccion;
+            cuota = secreto.Cuota;
+            unidades = secreto.Unidades;
+            analisis = secreto.Analisis;
         }
 
         return new LecturaPrediccionDto(
-            datos.Id, datos.Titulo, datos.Resumen, contenido, datos.Calificacion, datos.ImagenUrl,
-            datos.EsGratuita, datos.Categoria, datos.Asesor, datos.Slug, datos.FechaPublicacion,
-            acceso.Permitido, acceso.Motivo);
+            datos.Id, datos.Evento, datos.Categoria, datos.FechaEvento, datos.Mercado,
+            datos.EsGratuita, datos.Resultado, datos.Asesor, datos.Slug, datos.FechaPublicacion,
+            seleccion, cuota, unidades, analisis, acceso.Permitido, acceso.Motivo);
     }
 
     public async Task<List<CategoriaDto>> ListarCategoriasAsync(CancellationToken ct = default)
@@ -224,50 +294,52 @@ public class PrediccionesService : IPrediccionesService
 
     // =====================  AUXILIARES  =====================
 
-    private async Task<string?> ValidarAsync(DatosPrediccion d, CancellationToken ct)
+    private static DateTime AUtc(DateTime fecha) =>
+        fecha.Kind == DateTimeKind.Local ? fecha.ToUniversalTime() : fecha;
+
+    private async Task<string?> ValidarAsync(DatosPrediccion d, DateTime ahora, CancellationToken ct)
     {
-        var titulo = d.Titulo?.Trim() ?? "";
-        if (titulo.Length is < 3 or > 200)
-            return "El título debe tener entre 3 y 200 caracteres.";
+        if ((d.Evento?.Trim().Length ?? 0) is < 3 or > 200)
+            return "El evento debe tener entre 3 y 200 caracteres.";
 
-        var resumen = d.Resumen?.Trim() ?? "";
-        if (resumen.Length is < 10 or > 600)
-            return "El resumen debe tener entre 10 y 600 caracteres.";
+        if ((d.Mercado?.Trim().Length ?? 0) is < 3 or > 100)
+            return "El tipo de apuesta debe tener entre 3 y 100 caracteres.";
 
-        var contenido = d.Contenido?.Trim() ?? "";
-        if (contenido.Length is < 50 or > 50_000)
-            return "El contenido debe tener entre 50 y 50.000 caracteres.";
+        if ((d.Seleccion?.Trim().Length ?? 0) is < 2 or > 200)
+            return "La selección debe tener entre 2 y 200 caracteres.";
 
-        if (d.Calificacion is < 1 or > 5)
-            return "La calificación debe estar entre 1 y 5.";
+        if (d.Cuota < 1.01m || d.Cuota > 1000m)
+            return "La cuota debe estar entre 1.01 y 1000.";
 
-        if (!string.IsNullOrWhiteSpace(d.ImagenUrl))
-        {
-            var url = d.ImagenUrl.Trim();
-            var esUrlValida = url.Length <= 500
-                && Uri.TryCreate(url, UriKind.Absolute, out var uri)
-                && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
+        if (d.Unidades < 0.1m || d.Unidades > 10m)
+            return "Las unidades deben estar entre 0.1 y 10.";
 
-            if (!esUrlValida)
-                return "La imagen debe ser una URL http o https válida (máximo 500 caracteres).";
-        }
+        if ((d.Analisis?.Trim().Length ?? 0) > 5000)
+            return "El análisis no puede pasar de 5.000 caracteres.";
 
-        if (d.CategoriaId is int categoriaId &&
-            !await _db.Categorias.AnyAsync(c => c.Id == categoriaId, ct))
-            return "La categoría seleccionada no existe.";
+        var fechaEvento = AUtc(d.FechaEventoUtc);
+        if (fechaEvento <= ahora)
+            return "La fecha del evento debe estar en el futuro.";
+        if (fechaEvento > ahora.AddYears(1))
+            return "La fecha del evento no puede ser mayor a un año.";
+
+        if (!await _db.Categorias.AnyAsync(c => c.Id == d.CategoriaId, ct))
+            return "La competición seleccionada no existe.";
 
         return null;
     }
 
-    private static void Aplicar(Prediccion prediccion, DatosPrediccion d)
+    private static void Aplicar(Prediccion p, DatosPrediccion d)
     {
-        prediccion.Titulo = d.Titulo.Trim();
-        prediccion.Resumen = d.Resumen.Trim();
-        prediccion.Contenido = d.Contenido.Trim();
-        prediccion.CategoriaId = d.CategoriaId;
-        prediccion.Calificacion = d.Calificacion;
-        prediccion.ImagenUrl = string.IsNullOrWhiteSpace(d.ImagenUrl) ? null : d.ImagenUrl.Trim();
-        prediccion.EsGratuita = d.EsGratuita;
+        p.Evento = d.Evento.Trim();
+        p.CategoriaId = d.CategoriaId;
+        p.FechaEvento = AUtc(d.FechaEventoUtc);
+        p.Mercado = d.Mercado.Trim();
+        p.Seleccion = d.Seleccion.Trim();
+        p.Cuota = decimal.Round(d.Cuota, 2);
+        p.Unidades = decimal.Round(d.Unidades, 2);
+        p.Analisis = string.IsNullOrWhiteSpace(d.Analisis) ? null : d.Analisis.Trim();
+        p.EsGratuita = d.EsGratuita;
     }
 
     private async Task<(PerfilAsesor? Perfil, string? Error)> ObtenerPerfilAprobadoAsync(
@@ -283,12 +355,12 @@ public class PrediccionesService : IPrediccionesService
         return (perfil, null);
     }
 
-    private async Task<(Prediccion? Prediccion, string? Error)> ObtenerPrediccionPropiaAsync(
+    private async Task<(Prediccion? Prediccion, string? Error)> ObtenerPropiaAsync(
         string usuarioId, int prediccionId, CancellationToken ct)
     {
         var prediccion = await _db.Predicciones
-            .Include(r => r.PerfilAsesor)
-            .FirstOrDefaultAsync(r => r.Id == prediccionId && r.PerfilAsesor.UsuarioId == usuarioId, ct);
+            .Include(p => p.PerfilAsesor)
+            .FirstOrDefaultAsync(p => p.Id == prediccionId && p.PerfilAsesor.UsuarioId == usuarioId, ct);
 
         // Mismo mensaje si no existe o es ajena: no revelamos qué ids existen
         if (prediccion is null)

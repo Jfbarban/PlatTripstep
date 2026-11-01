@@ -1,40 +1,37 @@
-﻿namespace ClubResenas.Application.Predicciones;
+﻿using ClubResenas.Domain.Enums;
 
-/// <summary>Lo que el asesor escribe al crear o editar una predicción.</summary>
+namespace ClubResenas.Application.Predicciones;
+
+/// <summary>Lo que el asesor escribe. La fecha del evento debe venir en UTC.</summary>
 public record DatosPrediccion(
-    string Titulo,
-    string Resumen,
-    string Contenido,
-    int? CategoriaId,
-    byte? Calificacion,
-    string? ImagenUrl,
-    bool EsGratuita);
+    string Evento, int CategoriaId, DateTime FechaEventoUtc, string Mercado,
+    string Seleccion, decimal Cuota, decimal Unidades, string? Analisis, bool EsGratuita);
 
 public record FiltroPredicciones(
-    string? SlugAsesor = null,
-    string? SlugCategoria = null,
-    string? Texto = null,
-    int Pagina = 1,
-    int TamanoPagina = 12);
+    string? SlugAsesor = null, string? SlugCategoria = null, string? Texto = null,
+    DateTime? Desde = null, DateTime? Hasta = null, bool MasProximosPrimero = false,
+    int Pagina = 1, int TamanoPagina = 12);
 
-/// <summary>Tarjeta del listado público: nunca incluye el contenido completo.</summary>
+/// <summary>Tarjeta pública: nunca incluye selección, cuota, unidades ni análisis.</summary>
 public record PrediccionResumenDto(
-    int Id, string Titulo, string Resumen, byte? Calificacion, string? ImagenUrl,
-    bool EsGratuita, string? Categoria, string Asesor, string SlugAsesor,
+    int Id, string Evento, string Categoria, DateTime FechaEvento, string Mercado,
+    bool EsGratuita, ResultadoPrediccion Resultado, string Asesor, string SlugAsesor,
     DateTime? FechaPublicacion);
 
 public record PrediccionPropiaDto(
-    int Id, string Titulo, bool Publicada, bool EsGratuita, string? Categoria,
-    DateTime FechaCreacion, DateTime? FechaPublicacion);
+    int Id, string Evento, string Categoria, DateTime FechaEvento, string Mercado,
+    bool EsGratuita, bool Publicada, ResultadoPrediccion Resultado, DateTime FechaCreacion);
 
 public record PrediccionEdicionDto(
-    int Id, string Titulo, string Resumen, string Contenido, int? CategoriaId,
-    byte? Calificacion, string? ImagenUrl, bool EsGratuita, bool Publicada);
+    int Id, string Evento, int CategoriaId, DateTime FechaEvento, string Mercado,
+    string Seleccion, decimal Cuota, decimal Unidades, string? Analisis,
+    bool EsGratuita, bool Publicada, ResultadoPrediccion Resultado);
 
-/// <summary>Contenido es null salvo que PuedeLeer sea verdadero.</summary>
+/// <summary>Seleccion, Cuota, Unidades y Analisis son null salvo que PuedeLeer sea verdadero.</summary>
 public record LecturaPrediccionDto(
-    int Id, string Titulo, string Resumen, string? Contenido, byte? Calificacion,
-    string? ImagenUrl, bool EsGratuita, string? Categoria, string Asesor,
-    string SlugAsesor, DateTime? FechaPublicacion, bool PuedeLeer, MotivoAcceso Motivo);
+    int Id, string Evento, string Categoria, DateTime FechaEvento, string Mercado,
+    bool EsGratuita, ResultadoPrediccion Resultado, string Asesor, string SlugAsesor,
+    DateTime? FechaPublicacion, string? Seleccion, decimal? Cuota, decimal? Unidades,
+    string? Analisis, bool PuedeLeer, MotivoAcceso Motivo);
 
 public record CategoriaDto(int Id, string Nombre, string Slug);

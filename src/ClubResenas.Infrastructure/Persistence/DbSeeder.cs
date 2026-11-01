@@ -29,7 +29,11 @@ namespace ClubResenas.Infrastructure.Persistence
             if (await db.Categorias.AnyAsync())
                 return;
 
-            var nombres = new[] { "Películas y series", "Libros", "Videojuegos", "Música", "Restaurantes", "Tecnología" };
+            var nombres = new[]
+                {
+                    "Fútbol - Liga MX", "Fútbol - Champions League", "Fútbol - LaLiga", "Fútbol - Premier League",
+                    "NFL", "NBA", "MLB", "Tenis", "Boxeo y UFC", "Otros deportes"
+                };
 
             db.Categorias.AddRange(nombres.Select(n => new Categoria
             {

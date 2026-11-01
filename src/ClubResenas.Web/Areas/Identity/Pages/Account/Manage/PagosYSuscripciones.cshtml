@@ -70,10 +70,9 @@ else
             {
                 <li class="list-group-item d-flex justify-content-between align-items-center">
                     <div>
-                        <strong>@r.Titulo</strong><br />
+                        <strong>@r.Evento</strong><br />
                         <small class="text-muted">
-                            @(r.Categoria ?? "Sin categoría") ·
-                            publicada el @r.FechaPublicacion?.ToLocalTime().ToString("dd/MM/yyyy")
+                            @r.Categoria · @r.FechaEvento.ToLocalTime().ToString("dd/MM/yyyy HH:mm")
                         </small>
                     </div>
                     <span class="badge @(r.EsGratuita ? "text-bg-info" : "text-bg-primary")">

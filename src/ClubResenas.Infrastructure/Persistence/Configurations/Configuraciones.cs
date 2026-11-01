@@ -104,12 +104,15 @@ namespace ClubResenas.Infrastructure.Persistence.Configurations
     {
         public void Configure(EntityTypeBuilder<Prediccion> b)
         {
-            b.Property(x => x.Titulo).HasMaxLength(200).IsRequired();
-            b.Property(x => x.Resumen).HasMaxLength(600).IsRequired();
-            b.Property(x => x.Contenido).IsRequired();
-            b.Property(x => x.ImagenUrl).HasMaxLength(500);
+            b.Property(x => x.Evento).HasMaxLength(200).IsRequired();
+            b.Property(x => x.Mercado).HasMaxLength(100).IsRequired();
+            b.Property(x => x.Seleccion).HasMaxLength(200).IsRequired();
+            b.Property(x => x.Analisis).HasMaxLength(5000);
+            b.Property(x => x.Cuota).HasPrecision(6, 2);
+            b.Property(x => x.Unidades).HasPrecision(5, 2);
+            b.Property(x => x.Resultado).HasConversion<int>();
 
-            b.HasIndex(x => new { x.PerfilAsesorId, x.Publicada, x.FechaPublicacion });
+            b.HasIndex(x => new { x.PerfilAsesorId, x.Publicada, x.FechaEvento });
 
             b.HasOne(x => x.PerfilAsesor)
              .WithMany(p => p.Predicciones)
@@ -119,7 +122,7 @@ namespace ClubResenas.Infrastructure.Persistence.Configurations
             b.HasOne(x => x.Categoria)
              .WithMany(c => c.Predicciones)
              .HasForeignKey(x => x.CategoriaId)
-             .OnDelete(DeleteBehavior.SetNull);
+             .OnDelete(DeleteBehavior.Restrict);
         }
     }
 }

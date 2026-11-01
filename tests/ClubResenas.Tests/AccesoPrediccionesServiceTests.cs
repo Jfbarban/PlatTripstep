@@ -42,6 +42,7 @@ public class AccesoPrediccionesServiceTests : IDisposable
             Estado = EstadoAsesor.Aprobado
         });
         _db.Planes.Add(new Plan { Id = 1, PerfilAsesorId = 1, Nombre = "Mensual", Precio = 50 });
+        _db.Categorias.Add(new Categoria { Id = 1, Nombre = "Liga MX", Slug = "liga-mx" });
         _db.SaveChanges();
 
         _servicio = new AccesoPrediccionesService(_db, _reloj);
@@ -52,9 +53,13 @@ public class AccesoPrediccionesServiceTests : IDisposable
         var r = new Prediccion
         {
             PerfilAsesorId = 1,
-            Titulo = "t",
-            Resumen = "r",
-            Contenido = "c",
+            CategoriaId = 1,
+            Evento = "Equipo A vs Equipo B",
+            FechaEvento = _reloj.GetUtcNow().UtcDateTime.AddDays(1),
+            Mercado = "Resultado final",
+            Seleccion = "Gana Equipo A",
+            Cuota = 1.85m,
+            Unidades = 1,
             EsGratuita = gratuita,
             Publicada = publicada
         };

@@ -29,6 +29,12 @@
                                 <a class="nav-link text-dark" asp-area="" asp-page="/Admin/Index">Administración</a>
                             </li>
                         }
+                        @if (User.IsInRole(Roles.Asesor))
+                        {
+                            <li class="nav-item">
+                                <a class="nav-link text-dark" asp-area="" asp-page="/Asesor/Index">Mi panel</a>
+                            </li>
+                        }
                         @if (User.Identity?.IsAuthenticated == true && !User.IsInRole(Roles.Asesor))
                         {
                             <li class="nav-item">

@@ -1,25 +1,31 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Text;
+﻿using ClubResenas.Domain.Entities;
+using ClubResenas.Domain.Enums;
 
-namespace ClubResenas.Domain.Entities
+public class Prediccion
 {
-    public class Prediccion
-    {
-        public int Id { get; set; }
-        public int PerfilAsesorId { get; set; }
-        public int? CategoriaId { get; set; }
-        public string Titulo { get; set; } = default!;
-        public string Resumen { get; set; } = default!;        // visible para todos (teaser)
-        public string Contenido { get; set; } = default!;      // solo con acceso
-        public byte? Calificacion { get; set; }                // 1 a 5
-        public string? ImagenUrl { get; set; }
-        public bool EsGratuita { get; set; }
-        public bool Publicada { get; set; }
-        public DateTime FechaCreacion { get; set; } = DateTime.UtcNow;
-        public DateTime? FechaPublicacion { get; set; }
+    public int Id { get; set; }
+    public int PerfilAsesorId { get; set; }
+    public int CategoriaId { get; set; }          // competición, p. ej. "Fútbol - Liga MX"
 
-        public PerfilAsesor PerfilAsesor { get; set; } = default!;
-        public Categoria? Categoria { get; set; }
-    }
+    // Visibles para todos
+    public string Evento { get; set; } = default!;       // "América vs Chivas"
+    public DateTime FechaEvento { get; set; }            // siempre en UTC
+    public string Mercado { get; set; } = default!;      // "Resultado final", "Más/Menos goles"
+    public bool EsGratuita { get; set; }
+
+    // Solo para quien tiene acceso
+    public string Seleccion { get; set; } = default!;    // "Gana América", "Más de 2.5"
+    public decimal Cuota { get; set; }                   // formato decimal, p. ej. 1.85
+    public decimal Unidades { get; set; }                // apuesta en unidades, p. ej. 1.5
+    public string? Analisis { get; set; }
+
+    // Ciclo de vida
+    public bool Publicada { get; set; }
+    public DateTime FechaCreacion { get; set; } = DateTime.UtcNow;
+    public DateTime? FechaPublicacion { get; set; }
+    public ResultadoPrediccion Resultado { get; set; } = ResultadoPrediccion.Pendiente;
+    public DateTime? FechaResultado { get; set; }
+
+    public PerfilAsesor PerfilAsesor { get; set; } = default!;
+    public Categoria Categoria { get; set; } = default!;
 }

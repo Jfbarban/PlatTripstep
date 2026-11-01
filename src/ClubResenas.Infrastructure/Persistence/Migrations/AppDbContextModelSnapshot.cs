@@ -176,62 +176,6 @@ namespace ClubResenas.Infrastructure.Persistence.Migrations
                     b.ToTable("Planes");
                 });
 
-            modelBuilder.Entity("ClubResenas.Domain.Entities.Prediccion", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("int");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
-
-                    b.Property<byte?>("Calificacion")
-                        .HasColumnType("tinyint");
-
-                    b.Property<int?>("CategoriaId")
-                        .HasColumnType("int");
-
-                    b.Property<string>("Contenido")
-                        .IsRequired()
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<bool>("EsGratuita")
-                        .HasColumnType("bit");
-
-                    b.Property<DateTime>("FechaCreacion")
-                        .HasColumnType("datetime2");
-
-                    b.Property<DateTime?>("FechaPublicacion")
-                        .HasColumnType("datetime2");
-
-                    b.Property<string>("ImagenUrl")
-                        .HasMaxLength(500)
-                        .HasColumnType("nvarchar(500)");
-
-                    b.Property<int>("PerfilAsesorId")
-                        .HasColumnType("int");
-
-                    b.Property<bool>("Publicada")
-                        .HasColumnType("bit");
-
-                    b.Property<string>("Resumen")
-                        .IsRequired()
-                        .HasMaxLength(600)
-                        .HasColumnType("nvarchar(600)");
-
-                    b.Property<string>("Titulo")
-                        .IsRequired()
-                        .HasMaxLength(200)
-                        .HasColumnType("nvarchar(200)");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("CategoriaId");
-
-                    b.HasIndex("PerfilAsesorId", "Publicada", "FechaPublicacion");
-
-                    b.ToTable("Predicciones");
-                });
-
             modelBuilder.Entity("ClubResenas.Domain.Entities.Suscripcion", b =>
                 {
                     b.Property<int>("Id")
@@ -481,6 +425,77 @@ namespace ClubResenas.Infrastructure.Persistence.Migrations
                     b.ToTable("AspNetUserTokens", (string)null);
                 });
 
+            modelBuilder.Entity("Prediccion", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Analisis")
+                        .HasMaxLength(5000)
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("CategoriaId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("Cuota")
+                        .HasPrecision(6, 2)
+                        .HasColumnType("decimal(6,2)");
+
+                    b.Property<bool>("EsGratuita")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Evento")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<DateTime>("FechaCreacion")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("FechaEvento")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("FechaPublicacion")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("FechaResultado")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Mercado")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<int>("PerfilAsesorId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("Publicada")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("Resultado")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Seleccion")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<decimal>("Unidades")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("decimal(5,2)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CategoriaId");
+
+                    b.HasIndex("PerfilAsesorId", "Publicada", "FechaEvento");
+
+                    b.ToTable("Predicciones");
+                });
+
             modelBuilder.Entity("ClubResenas.Domain.Entities.Pago", b =>
                 {
                     b.HasOne("ClubResenas.Domain.Entities.Suscripcion", "Suscripcion")
@@ -508,24 +523,6 @@ namespace ClubResenas.Infrastructure.Persistence.Migrations
                         .HasForeignKey("PerfilAsesorId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
-
-                    b.Navigation("PerfilAsesor");
-                });
-
-            modelBuilder.Entity("ClubResenas.Domain.Entities.Prediccion", b =>
-                {
-                    b.HasOne("ClubResenas.Domain.Entities.Categoria", "Categoria")
-                        .WithMany("Predicciones")
-                        .HasForeignKey("CategoriaId")
-                        .OnDelete(DeleteBehavior.SetNull);
-
-                    b.HasOne("ClubResenas.Domain.Entities.PerfilAsesor", "PerfilAsesor")
-                        .WithMany("Predicciones")
-                        .HasForeignKey("PerfilAsesorId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.Navigation("Categoria");
 
                     b.Navigation("PerfilAsesor");
                 });
@@ -604,6 +601,25 @@ namespace ClubResenas.Infrastructure.Persistence.Migrations
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Prediccion", b =>
+                {
+                    b.HasOne("ClubResenas.Domain.Entities.Categoria", "Categoria")
+                        .WithMany("Predicciones")
+                        .HasForeignKey("CategoriaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ClubResenas.Domain.Entities.PerfilAsesor", "PerfilAsesor")
+                        .WithMany("Predicciones")
+                        .HasForeignKey("PerfilAsesorId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Categoria");
+
+                    b.Navigation("PerfilAsesor");
                 });
 
             modelBuilder.Entity("ClubResenas.Domain.Entities.Categoria", b =>

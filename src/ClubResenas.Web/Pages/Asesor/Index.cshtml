@@ -1,0 +1,124 @@
+﻿@page
+@model ClubResenas.Web.Pages.Asesor.IndexModel
+@using ClubResenas.Application.Predicciones
+@using ClubResenas.Domain.Enums
+@{
+    ViewData["Title"] = "Mis predicciones";
+}
+
+@functions {
+    static (string Texto, string Clase) Estado(PrediccionPropiaDto p)
+    {
+        if (!p.Publicada) return ("Borrador", "text-bg-secondary");
+
+        return p.Resultado switch
+        {
+            ResultadoPrediccion.Ganada => ("Ganada", "text-bg-success"),
+            ResultadoPrediccion.Perdida => ("Perdida", "text-bg-danger"),
+            ResultadoPrediccion.Nula => ("Nula", "text-bg-warning"),
+            ResultadoPrediccion.Anulada => ("Anulada", "text-bg-dark"),
+            _ => ("Publicada", "text-bg-primary")
+        };
+    }
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="mb-0">Mis predicciones</h1>
+    <a class="btn btn-primary" asp-page="Prediccion">Nueva predicción</a>
+</div>
+
+@if (TempData["Mensaje"] is string mensaje)
+{
+    <div class="alert alert-success">@mensaje</div>
+}
+@if (TempData["Error"] is string error)
+{
+    <div class="alert alert-danger">@error</div>
+}
+
+@if (!Model.Predicciones.Any())
+{
+    <p class="text-muted">Aún no tienes predicciones. Crea la primera con «Nueva predicción».</p>
+}
+else
+{
+    <div class="table-responsive">
+        <table class="table align-middle">
+            <thead>
+                <tr><th>Evento</th><th>Fecha</th><th>Estado</th><th></th></tr>
+            </thead>
+            <tbody>
+                @foreach (var p in Model.Predicciones)
+                {
+                    var comenzo = p.FechaEvento <= Model.AhoraUtc;
+                    var (texto, clase) = Estado(p);
+                    <tr>
+                        <td>
+                            @p.Evento<br />
+                            <small class="text-muted">@p.Categoria · @p.Mercado</small>
+                        </td>
+                        <td>@Zona.ALocal(p.FechaEvento).ToString("dd/MM/yyyy HH:mm")</td>
+                        <td>
+                            <span class="badge @clase">@texto</span>
+                            @if (p.EsGratuita)
+                            {
+                                <span class="badge text-bg-info">Gratuita</span>
+                            }
+                        </td>
+                        <td class="text-end">
+                            @if (!p.Publicada)
+                            {
+                                <a class="btn btn-outline-secondary btn-sm" asp-page="Prediccion" asp-route-id="@p.Id">Editar</a>
+
+                                <form method="post" asp-page-handler="Publicar" class="d-inline">
+                                    <input type="hidden" name="id" value="@p.Id" />
+                                    <button type="submit" class="btn btn-success btn-sm"
+                                            onclick="return confirm('Una predicción publicada ya no se puede editar ni eliminar. ¿Publicarla?')">
+                                        Publicar
+                                    </button>
+                                </form>
+
+                                <form method="post" asp-page-handler="Eliminar" class="d-inline">
+                                    <input type="hidden" name="id" value="@p.Id" />
+                                    <button type="submit" class="btn btn-outline-danger btn-sm"
+                                            onclick="return confirm('¿Eliminar este borrador?')">
+                                        Eliminar
+                                    </button>
+                                </form>
+                            }
+                            else if (p.Resultado == ResultadoPrediccion.Pendiente && !comenzo)
+                            {
+                                <form method="post" asp-page-handler="Anular" class="d-inline">
+                                    <input type="hidden" name="id" value="@p.Id" />
+                                    <button type="submit" class="btn btn-outline-danger btn-sm"
+                                            onclick="return confirm('La predicción quedará visible en tu historial como anulada. ¿Anularla?')">
+                                        Anular
+                                    </button>
+                                </form>
+                            }
+                            else if (p.Resultado == ResultadoPrediccion.Pendiente)
+                            {
+                                <form method="post" asp-page-handler="Resultado" class="d-inline">
+                                    <input type="hidden" name="id" value="@p.Id" />
+                                    <button type="submit" name="resultado" value="Ganada" class="btn btn-success btn-sm"
+                                            onclick="return confirm('El resultado no se puede cambiar después. ¿Registrar como GANADA?')">
+                                        Ganada
+                                    </button>
+                                    <button type="submit" name="resultado" value="Perdida" class="btn btn-danger btn-sm"
+                                            onclick="return confirm('El resultado no se puede cambiar después. ¿Registrar como PERDIDA?')">
+                                        Perdida
+                                    </button>
+                                    <button type="submit" name="resultado" value="Nula" class="btn btn-warning btn-sm"
+                                            title="Devolución o partido suspendido"
+                                            onclick="return confirm('El resultado no se puede cambiar después. ¿Registrar como NULA?')">
+                                        Nula
+                                    </button>
+                                </form>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}

@@ -1,5 +1,6 @@
-﻿using ClubResenas.Application.Planes;
-using ClubResenas.Application.Asesores;
+﻿using ClubResenas.Application.Asesores;
+using ClubResenas.Application.Estadisticas;
+using ClubResenas.Application.Planes;
 using ClubResenas.Application.Predicciones;
 using ClubResenas.Application.Suscripciones;
 using Microsoft.Extensions.DependencyInjection;
@@ -26,6 +27,8 @@ namespace ClubResenas.Application
             services.AddScoped<IMantenimientoSuscripciones, MantenimientoSuscripciones>();
 
             services.AddScoped<IPrediccionesService, PrediccionesService>();
+
+            services.AddScoped<IEstadisticasService, EstadisticasService>();
 
             return services;
         }
