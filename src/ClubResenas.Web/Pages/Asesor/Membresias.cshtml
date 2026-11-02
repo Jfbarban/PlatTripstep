@@ -1,0 +1,140 @@
+﻿@page
+@model ClubResenas.Web.Pages.Asesor.MembresiasModel
+@using ClubResenas.Domain.Enums
+@{
+    ViewData["Title"] = "Mis membresías";
+}
+
+<partial name="_MenuAsesor" />
+
+<h1>Mis membresías</h1>
+
+@if (TempData["Mensaje"] is string mensaje)
+{
+    <div class="alert alert-success">@mensaje</div>
+}
+@if (TempData["Error"] is string error)
+{
+    <div class="alert alert-danger">@error</div>
+}
+
+@if (!Model.Planes.Any(p => p.Activo))
+{
+    <div class="alert alert-warning">
+        No tienes membresías activas. Sin una, tus clientes no pueden suscribirse
+        y no podrás publicar predicciones de pago.
+    </div>
+}
+
+<div class="row">
+    <div class="col-lg-7 mb-4">
+        @if (!Model.Planes.Any())
+        {
+            <p class="text-muted">Aún no has creado membresías.</p>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table align-middle">
+                    <thead>
+                        <tr><th>Membresía</th><th>Precio</th><th>Estado</th><th></th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var plan in Model.Planes)
+                        {
+                            <tr class="@(plan.Activo ? "" : "text-muted")">
+                                <td>
+                                    <strong>@plan.Nombre</strong>
+                                    <span class="badge text-bg-light">@plan.Periodicidad</span><br />
+                                    <small>@plan.Descripcion</small>
+                                </td>
+                                <td>@plan.Precio.ToString("N2") @plan.Moneda</td>
+                                <td>
+                                    <span class="badge @(plan.Activo ? "text-bg-success" : "text-bg-secondary")">
+                                        @(plan.Activo ? "Activa" : "Inactiva")
+                                    </span>
+                                </td>
+                                <td class="text-end">
+                                    <a class="btn btn-outline-secondary btn-sm"
+                                       asp-page="Membresias" asp-route-editar="@plan.Id">Editar</a>
+
+                                    <form method="post" asp-page-handler="Activo" class="d-inline">
+                                        <input type="hidden" name="id" value="@plan.Id" />
+                                        <input type="hidden" name="activo" value="@((!plan.Activo).ToString().ToLower())" />
+                                        <button type="submit" class="btn btn-outline-primary btn-sm">
+                                            @(plan.Activo ? "Desactivar" : "Activar")
+                                        </button>
+                                    </form>
+
+                                    <form method="post" asp-page-handler="Eliminar" class="d-inline">
+                                        <input type="hidden" name="id" value="@plan.Id" />
+                                        <button type="submit" class="btn btn-outline-danger btn-sm"
+                                                onclick="return confirm('¿Eliminar esta membresía?')">
+                                            Eliminar
+                                        </button>
+                                    </form>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+
+        <ul class="small text-muted">
+            <li>Cambiar el precio solo afecta a las suscripciones nuevas; quienes ya pagaron conservan el suyo.</li>
+            <li>Desactivar una membresía la oculta para nuevos clientes; quienes ya están suscritos conservan su acceso hasta que venza.</li>
+            <li>Solo se puede eliminar una membresía que nunca tuvo suscriptores.</li>
+            <li>La duración no se puede cambiar después de crearla: crea otra membresía.</li>
+        </ul>
+    </div>
+
+    <div class="col-lg-5">
+        <div class="card">
+            <div class="card-body">
+                <h5 class="card-title">@(Model.EsEdicion ? "Editar membresía" : "Nueva membresía")</h5>
+
+                <form method="post" asp-page-handler="Guardar">
+                    <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+                    <input type="hidden" asp-for="Input.Id" />
+
+                    <div class="mb-3">
+                        <label asp-for="Input.Nombre" class="form-label"></label>
+                        <input asp-for="Input.Nombre" class="form-control" placeholder="Acceso mensual" />
+                        <span asp-validation-for="Input.Nombre" class="text-danger"></span>
+                    </div>
+
+                    <div class="mb-3">
+                        <label asp-for="Input.Descripcion" class="form-label"></label>
+                        <textarea asp-for="Input.Descripcion" class="form-control" rows="3"></textarea>
+                        <span asp-validation-for="Input.Descripcion" class="text-danger"></span>
+                    </div>
+
+                    <div class="row">
+                        <div class="col-6 mb-3">
+                            <label asp-for="Input.Precio" class="form-label"></label>
+                            <input asp-for="Input.Precio" type="number" step="0.01" min="10" class="form-control" />
+                            <span asp-validation-for="Input.Precio" class="text-danger"></span>
+                        </div>
+                        <div class="col-6 mb-3">
+                            <label asp-for="Input.Periodicidad" class="form-label"></label>
+                            <select asp-for="Input.Periodicidad"
+                                    asp-items="Html.GetEnumSelectList<PeriodicidadPlan>()"
+                                    class="form-select" disabled="@Model.EsEdicion"></select>
+                        </div>
+                    </div>
+
+                    <button type="submit" class="btn btn-primary">@(Model.EsEdicion ? "Guardar cambios" : "Crear membresía")</button>
+                    @if (Model.EsEdicion)
+                    {
+                        <a class="btn btn-outline-secondary" asp-page="Membresias">Cancelar</a>
+                    }
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

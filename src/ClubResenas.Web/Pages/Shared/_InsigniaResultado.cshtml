@@ -1,0 +1,13 @@
+﻿@using ClubResenas.Domain.Enums
+@model ResultadoPrediccion
+@{
+    var (texto, clase) = Model switch
+    {
+        ResultadoPrediccion.Ganada => ("Ganada", "text-bg-success"),
+        ResultadoPrediccion.Perdida => ("Perdida", "text-bg-danger"),
+        ResultadoPrediccion.Nula => ("Nula", "text-bg-warning"),
+        ResultadoPrediccion.Anulada => ("Anulada", "text-bg-dark"),
+        _ => ("Pendiente", "text-bg-primary")
+    };
+}
+<span class="badge @clase">@texto</span>

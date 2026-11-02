@@ -377,7 +377,7 @@ public class PrediccionesServiceTests : IDisposable
         var porCompeticion = await _servicio.ListarPublicasAsync(new FiltroPredicciones(SlugCategoria: "nba"));
         Assert.Equal("Lakers vs Celtics", porCompeticion.Items.Single().Evento);
 
-        var porTexto = await _servicio.ListarPublicasAsync(new FiltroPredicciones(Texto: "Pumas"));
+        var porTexto = await _servicio.ListarPublicasAsync(new FiltroPredicciones(Texto: "pumas"));
         Assert.Equal("Pumas vs Toluca", porTexto.Items.Single().Evento);
 
         var porAsesor = await _servicio.ListarPublicasAsync(new FiltroPredicciones(SlugAsesor: "dos"));

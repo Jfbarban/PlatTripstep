@@ -1,0 +1,75 @@
+﻿@page "/Predicciones/{id:int}"
+@model ClubResenas.Web.Pages.Predicciones.DetalleModel
+@using ClubResenas.Application.Predicciones
+@{
+    var p = Model.Prediccion;
+    ViewData["Title"] = p.Evento;
+}
+
+<p><a href="/Asesores/@p.SlugAsesor">&larr; Perfil de @p.Asesor</a></p>
+
+<div class="d-flex justify-content-between align-items-start">
+    <h1>@p.Evento</h1>
+    <div>
+        <partial name="_InsigniaResultado" model="p.Resultado" />
+        <span class="badge @(p.EsGratuita ? "text-bg-info" : "text-bg-secondary")">
+            @(p.EsGratuita ? "Gratuita" : "Miembros")
+        </span>
+    </div>
+</div>
+
+<p class="text-muted">
+    @p.Categoria · @p.Mercado · @Zona.ALocal(p.FechaEvento).ToString("dd/MM/yyyy HH:mm") ·
+    por <a href="/Asesores/@p.SlugAsesor">@p.Asesor</a>
+</p>
+
+@if (p.Motivo == MotivoAcceso.EsAutor)
+{
+    <div class="alert alert-secondary py-2">Estás viendo tu propia predicción.</div>
+}
+
+@if (p.PuedeLeer)
+{
+    <div class="card">
+        <div class="card-body">
+            <div class="row text-center mb-3">
+                <div class="col-4">
+                    <div class="small text-muted">Selección</div>
+                    <div class="fs-5">@p.Seleccion</div>
+                </div>
+                <div class="col-4">
+                    <div class="small text-muted">Cuota</div>
+                    <div class="fs-5">@p.Cuota?.ToString("0.00")</div>
+                </div>
+                <div class="col-4">
+                    <div class="small text-muted">Unidades</div>
+                    <div class="fs-5">@p.Unidades?.ToString("0.##") u</div>
+                </div>
+            </div>
+
+            @if (!string.IsNullOrWhiteSpace(p.Analisis))
+            {
+                <h6>Análisis</h6>
+                <p style="white-space: pre-line">@p.Analisis</p>
+            }
+        </div>
+    </div>
+}
+else
+{
+    <div class="card border-primary">
+        <div class="card-body text-center">
+            <h5>Contenido exclusivo para miembros</h5>
+            <p>
+                La selección, la cuota, las unidades y el análisis de esta predicción solo los ven
+                quienes tienen una membresía con @p.Asesor.
+            </p>
+            <a class="btn btn-primary" href="/Asesores/@p.SlugAsesor">Ver membresías</a>
+        </div>
+    </div>
+}
+
+<p class="small text-muted mt-4">
+    La información publicada es de carácter informativo y no garantiza resultados.
+    Apuesta con responsabilidad; solo mayores de edad.
+</p>

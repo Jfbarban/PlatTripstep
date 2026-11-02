@@ -17,6 +17,113 @@ namespace ClubResenas.Application.Asesores
             _roles = roles;
         }
 
+        public async Task<AsesorPublicoDto?> ObtenerPublicoPorSlugAsync(string slug, CancellationToken ct = default)
+        {
+            // Los slugs se generan en minúsculas; así la dirección funciona aunque la escriban distinto
+            var limpio = (slug ?? "").Trim().ToLowerInvariant();
+
+            return await _db.PerfilesAsesor
+                .AsNoTracking()
+                .Where(p => p.Slug == limpio && p.Estado == EstadoAsesor.Aprobado)
+                .Select(p => new AsesorPublicoDto(
+                    p.Id, p.NombrePublico, p.Slug, p.AvatarUrl, p.Especialidad, p.Biografia,
+                    p.InstagramUrl, p.TelegramUrl, p.XUrl, p.YouTubeUrl, p.FechaCreacion))
+                .FirstOrDefaultAsync(ct);
+        }
+
+        public async Task<DatosPerfilAsesor?> ObtenerDatosEditablesAsync(string usuarioId, CancellationToken ct = default)
+        {
+            return await _db.PerfilesAsesor
+                .AsNoTracking()
+                .Where(p => p.UsuarioId == usuarioId)
+                .Select(p => new DatosPerfilAsesor(
+                    p.NombrePublico, p.Biografia, p.AvatarUrl, p.Especialidad,
+                    p.InstagramUrl, p.TelegramUrl, p.XUrl, p.YouTubeUrl))
+                .FirstOrDefaultAsync(ct);
+        }
+
+        public async Task<Resultado> ActualizarPerfilAsync(string usuarioId, DatosPerfilAsesor d, CancellationToken ct = default)
+        {
+            var error = ValidarPerfil(d);
+            if (error is not null) return Resultado.Falla(error);
+
+            var perfil = await _db.PerfilesAsesor.FirstOrDefaultAsync(p => p.UsuarioId == usuarioId, ct);
+            if (perfil is null)
+                return Resultado.Falla("Primero debes crear tu perfil de asesor.");
+            if (perfil.Estado == EstadoAsesor.Suspendido)
+                return Resultado.Falla("Tu perfil está suspendido y no se puede modificar.");
+
+            // El Slug no cambia nunca: el nombre puede cambiar, pero la dirección pública es estable
+            perfil.NombrePublico = d.NombrePublico.Trim();
+            perfil.Biografia = Limpio(d.Biografia);
+            perfil.AvatarUrl = Limpio(d.AvatarUrl);
+            perfil.Especialidad = Limpio(d.Especialidad);
+            perfil.InstagramUrl = Limpio(d.InstagramUrl);
+            perfil.TelegramUrl = Limpio(d.TelegramUrl);
+            perfil.XUrl = Limpio(d.XUrl);
+            perfil.YouTubeUrl = Limpio(d.YouTubeUrl);
+
+            await _db.SaveChangesAsync(ct);
+            return Resultado.Ok();
+        }
+
+        public async Task<ResultadoPaginado<AsesorCatalogoDto>> ListarCatalogoAsync(
+            FiltroCatalogo filtro, CancellationToken ct = default)
+        {
+            var consulta = _db.PerfilesAsesor
+                .AsNoTracking()
+                .Where(p => p.Estado == EstadoAsesor.Aprobado);
+
+            if (!string.IsNullOrWhiteSpace(filtro.Texto))
+            {
+                // Se compara en minúsculas para que la búsqueda no distinga mayúsculas en ningún proveedor
+                var texto = filtro.Texto.Trim().ToLower();
+                consulta = consulta.Where(p =>
+                    p.NombrePublico.ToLower().Contains(texto) ||
+                    (p.Especialidad != null && p.Especialidad.ToLower().Contains(texto)));
+            }
+
+            var pagina = Math.Max(1, filtro.Pagina);
+            var tamano = Math.Clamp(filtro.TamanoPagina, 1, 50);
+
+            var total = await consulta.CountAsync(ct);
+
+            var items = await consulta
+                .OrderBy(p => p.NombrePublico).ThenBy(p => p.Id)
+                .Skip((pagina - 1) * tamano)
+                .Take(tamano)
+                .Select(p => new AsesorCatalogoDto(
+                    p.Id, p.NombrePublico, p.Slug, p.AvatarUrl, p.Especialidad, p.Biografia))
+                .ToListAsync(ct);
+
+            return new ResultadoPaginado<AsesorCatalogoDto>(items, total, pagina, tamano);
+        }
+
+        private static string? Limpio(string? texto) =>
+            string.IsNullOrWhiteSpace(texto) ? null : texto.Trim();
+
+        private static string? ValidarPerfil(DatosPerfilAsesor d)
+        {
+            if ((d.NombrePublico?.Trim().Length ?? 0) is < 3 or > 100)
+                return "El nombre público debe tener entre 3 y 100 caracteres.";
+            if ((d.Biografia?.Trim().Length ?? 0) > 1000)
+                return "La biografía no puede pasar de 1000 caracteres.";
+            if ((d.Especialidad?.Trim().Length ?? 0) > 100)
+                return "La especialidad no puede pasar de 100 caracteres.";
+            if (!UrlHelper.EsHttpValida(d.AvatarUrl, 500))
+                return "La foto debe ser una URL http o https válida.";
+            if (!UrlHelper.EsHttpValida(d.InstagramUrl, 300))
+                return "El enlace de Instagram debe ser una URL http o https válida.";
+            if (!UrlHelper.EsHttpValida(d.TelegramUrl, 300))
+                return "El enlace de Telegram debe ser una URL http o https válida.";
+            if (!UrlHelper.EsHttpValida(d.XUrl, 300))
+                return "El enlace de X debe ser una URL http o https válida.";
+            if (!UrlHelper.EsHttpValida(d.YouTubeUrl, 300))
+                return "El enlace de YouTube debe ser una URL http o https válida.";
+
+            return null;
+        }
+
         public async Task<PerfilAsesorDto?> ObtenerMiPerfilAsync(string usuarioId, CancellationToken ct = default)
         {
             return await _db.PerfilesAsesor

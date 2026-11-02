@@ -1,0 +1,23 @@
+﻿@model object
+@{
+    var actual = ViewContext.RouteData.Values["page"]?.ToString() ?? "";
+
+    string Clase(params string[] rutas) =>
+        rutas.Any(r => string.Equals(actual, r, StringComparison.OrdinalIgnoreCase))
+            ? "nav-link active" : "nav-link";
+}
+
+<ul class="nav nav-tabs mb-4">
+    <li class="nav-item">
+        <a class="@Clase("/Asesor/Index", "/Asesor/Prediccion")" asp-page="/Asesor/Index">Predicciones</a>
+    </li>
+    <li class="nav-item">
+        <a class="@Clase("/Asesor/Membresias")" asp-page="/Asesor/Membresias">Membresías</a>
+    </li>
+    <li class="nav-item">
+        <a class="@Clase("/Asesor/Estadisticas")" asp-page="/Asesor/Estadisticas">Estadísticas</a>
+    </li>
+    <li class="nav-item">
+        <a class="@Clase("/Asesor/Perfil")" asp-page="/Asesor/Perfil">Mi perfil</a>
+    </li>
+</ul>

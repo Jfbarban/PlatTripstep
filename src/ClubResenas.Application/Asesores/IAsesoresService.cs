@@ -19,5 +19,14 @@ namespace ClubResenas.Application.Asesores
 
         /// <param name="estado">null para listarlos todos.</param>
         Task<List<PerfilAsesorDto>> ListarAsync(EstadoAsesor? estado, CancellationToken ct = default);
+
+        Task<DatosPerfilAsesor?> ObtenerDatosEditablesAsync(string usuarioId, CancellationToken ct = default);
+
+        Task<Resultado> ActualizarPerfilAsync(string usuarioId, DatosPerfilAsesor datos, CancellationToken ct = default);
+
+        Task<ResultadoPaginado<AsesorCatalogoDto>> ListarCatalogoAsync(FiltroCatalogo filtro, CancellationToken ct = default);
+
+        Task<AsesorPublicoDto?> ObtenerPublicoPorSlugAsync(string slug, CancellationToken ct = default);
+
     }
 }

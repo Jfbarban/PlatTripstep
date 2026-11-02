@@ -1,0 +1,87 @@
+﻿@page
+@model ClubResenas.Web.Pages.Asesor.PerfilModel
+@{
+    ViewData["Title"] = "Mi perfil";
+}
+
+<partial name="_MenuAsesor" />
+
+<h1>Mi perfil</h1>
+
+@if (TempData["Mensaje"] is string mensaje)
+{
+    <div class="alert alert-success">@mensaje</div>
+}
+
+@if (Model.Perfil is not null)
+{
+    <p class="text-muted">
+        Tu dirección pública es <code>/Asesores/@Model.Perfil.Slug</code> y no cambia aunque cambies tu nombre.
+    </p>
+}
+
+<form method="post" class="col-lg-8">
+    <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+
+    <div class="row">
+        <div class="col-md-6 mb-3">
+            <label asp-for="Input.NombrePublico" class="form-label"></label>
+            <input asp-for="Input.NombrePublico" class="form-control" />
+            <span asp-validation-for="Input.NombrePublico" class="text-danger"></span>
+        </div>
+        <div class="col-md-6 mb-3">
+            <label asp-for="Input.Especialidad" class="form-label"></label>
+            <input asp-for="Input.Especialidad" class="form-control" placeholder="Fútbol, NBA, tenis…" />
+            <span asp-validation-for="Input.Especialidad" class="text-danger"></span>
+        </div>
+    </div>
+
+    <div class="mb-3">
+        <label asp-for="Input.Biografia" class="form-label"></label>
+        <textarea asp-for="Input.Biografia" class="form-control" rows="4"></textarea>
+        <span asp-validation-for="Input.Biografia" class="text-danger"></span>
+    </div>
+
+    <div class="mb-3">
+        <label asp-for="Input.AvatarUrl" class="form-label"></label>
+        <input asp-for="Input.AvatarUrl" class="form-control" placeholder="https://…" />
+        <span asp-validation-for="Input.AvatarUrl" class="text-danger"></span>
+        @if (!string.IsNullOrWhiteSpace(Model.Input.AvatarUrl))
+        {
+            <img src="@Model.Input.AvatarUrl" alt="Vista previa" class="rounded-circle mt-2"
+                 style="width:64px;height:64px;object-fit:cover" referrerpolicy="no-referrer" />
+        }
+    </div>
+
+    <h5 class="mt-4">Redes sociales</h5>
+    <p class="small text-muted">Opcional. Deben empezar con https://</p>
+
+    <div class="row">
+        <div class="col-md-6 mb-3">
+            <label asp-for="Input.InstagramUrl" class="form-label"></label>
+            <input asp-for="Input.InstagramUrl" class="form-control" />
+            <span asp-validation-for="Input.InstagramUrl" class="text-danger"></span>
+        </div>
+        <div class="col-md-6 mb-3">
+            <label asp-for="Input.TelegramUrl" class="form-label"></label>
+            <input asp-for="Input.TelegramUrl" class="form-control" />
+            <span asp-validation-for="Input.TelegramUrl" class="text-danger"></span>
+        </div>
+        <div class="col-md-6 mb-3">
+            <label asp-for="Input.XUrl" class="form-label"></label>
+            <input asp-for="Input.XUrl" class="form-control" />
+            <span asp-validation-for="Input.XUrl" class="text-danger"></span>
+        </div>
+        <div class="col-md-6 mb-3">
+            <label asp-for="Input.YouTubeUrl" class="form-label"></label>
+            <input asp-for="Input.YouTubeUrl" class="form-control" />
+            <span asp-validation-for="Input.YouTubeUrl" class="text-danger"></span>
+        </div>
+    </div>
+
+    <button type="submit" class="btn btn-primary">Guardar perfil</button>
+</form>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

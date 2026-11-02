@@ -153,6 +153,158 @@ public class AsesoresServiceTests : IDisposable
         Assert.Equal(2, todos.Count);
     }
 
+    // ---------- perfil enriquecido ----------
+
+    private static DatosPerfilAsesor Perfil(string nombre = "Mi Blog Pro", string? avatar = null, string? instagram = null) =>
+        new(nombre, "Analizo partidos de la Liga MX", avatar, "Fútbol y NBA", instagram, null, null, null);
+
+    [Fact]
+    public async Task ActualizarPerfil_ConDatosValidos_GuardaTodoYNoCambiaElSlug()
+    {
+        await _servicio.SolicitarPerfilAsync("u1", "Mi Blog", null);
+        var datos = new DatosPerfilAsesor(
+            "Mi Blog Pro", "Analizo partidos", "https://ejemplo.com/foto.jpg", "Fútbol y NBA",
+            "https://instagram.com/miblog", "https://t.me/miblog", null, "https://youtube.com/@miblog");
+
+        var r = await _servicio.ActualizarPerfilAsync("u1", datos);
+
+        Assert.True(r.Exito, r.Error);
+        Assert.Equal(datos, await _servicio.ObtenerDatosEditablesAsync("u1"));
+        Assert.Equal("mi-blog", (await _db.PerfilesAsesor.SingleAsync()).Slug);
+    }
+
+    [Fact]
+    public async Task ActualizarPerfil_SinPerfil_Falla()
+    {
+        var r = await _servicio.ActualizarPerfilAsync("u2", Perfil());
+
+        Assert.False(r.Exito);
+    }
+
+    [Fact]
+    public async Task ActualizarPerfil_ConPerfilSuspendido_Falla()
+    {
+        var id = (await _servicio.SolicitarPerfilAsync("u1", "Mi Blog", null)).Valor;
+        await _servicio.AprobarAsync(id);
+        await _servicio.SuspenderAsync(id);
+
+        var r = await _servicio.ActualizarPerfilAsync("u1", Perfil());
+
+        Assert.False(r.Exito);
+    }
+
+    [Theory]
+    [InlineData("ab", null, null)]                                      // nombre muy corto
+    [InlineData("Mi Blog", "javascript:alert(1)", null)]                // esquema peligroso en la foto
+    [InlineData("Mi Blog", null, "ftp://ejemplo.com/perfil")]           // esquema no permitido en una red
+    [InlineData("Mi Blog", null, "esto no es una url")]                 // no es una URL
+    public async Task ActualizarPerfil_ConDatosInvalidos_Falla(string nombre, string? avatar, string? instagram)
+    {
+        await _servicio.SolicitarPerfilAsync("u1", "Mi Blog", null);
+
+        var r = await _servicio.ActualizarPerfilAsync("u1", Perfil(nombre, avatar, instagram));
+
+        Assert.False(r.Exito);
+    }
+
+    [Fact]
+    public async Task ObtenerDatosEditables_SinPerfil_DevuelveNull()
+    {
+        Assert.Null(await _servicio.ObtenerDatosEditablesAsync("u2"));
+    }
+
+    // ---------- catálogo ----------
+
+    private async Task<int> CrearAprobado(string usuarioId, string nombre, string? especialidad = null)
+    {
+        if (!_db.Users.Any(u => u.Id == usuarioId))
+        {
+            _db.Users.Add(new ApplicationUser { Id = usuarioId, UserName = usuarioId });
+            _db.SaveChanges();
+        }
+
+        var creado = await _servicio.SolicitarPerfilAsync(usuarioId, nombre, null);
+        Assert.True(creado.Exito, creado.Error);
+
+        var actualizado = await _servicio.ActualizarPerfilAsync(
+            usuarioId, Perfil(nombre) with { Especialidad = especialidad });
+        Assert.True(actualizado.Exito, actualizado.Error);
+
+        var aprobado = await _servicio.AprobarAsync(creado.Valor);
+        Assert.True(aprobado.Exito, aprobado.Error);
+
+        return creado.Valor;
+    }
+
+    [Fact]
+    public async Task ListarCatalogo_SoloAprobados_OrdenadosPorNombre()
+    {
+        await CrearAprobado("u1", "Zeta");
+        await CrearAprobado("u2", "Alfa");
+        _db.Users.Add(new ApplicationUser { Id = "u3", UserName = "tres" });
+        await _db.SaveChangesAsync();
+        await _servicio.SolicitarPerfilAsync("u3", "Beta Pendiente", null);   // sin aprobar
+
+        var catalogo = await _servicio.ListarCatalogoAsync(new FiltroCatalogo());
+
+        Assert.Equal(2, catalogo.Total);
+        Assert.Equal(new[] { "Alfa", "Zeta" }, catalogo.Items.Select(a => a.Nombre));
+    }
+
+    [Fact]
+    public async Task ListarCatalogo_BuscaPorNombreOEspecialidad()
+    {
+        await CrearAprobado("u1", "Alfa", especialidad: "Tenis");
+        await CrearAprobado("u2", "Zeta", especialidad: "NBA");
+
+        var porEspecialidad = await _servicio.ListarCatalogoAsync(new FiltroCatalogo(Texto: "tenis"));
+        var porNombre = await _servicio.ListarCatalogoAsync(new FiltroCatalogo(Texto: "zet"));
+
+        Assert.Equal("Alfa", porEspecialidad.Items.Single().Nombre);
+        Assert.Equal("Zeta", porNombre.Items.Single().Nombre);
+    }
+
+    [Fact]
+    public async Task ListarCatalogo_Pagina()
+    {
+        await CrearAprobado("u1", "Alfa");
+        await CrearAprobado("u2", "Beta");
+        await CrearAprobado("u3", "Gamma");
+
+        var pagina2 = await _servicio.ListarCatalogoAsync(new FiltroCatalogo(Pagina: 2, TamanoPagina: 2));
+
+        Assert.Equal(3, pagina2.Total);
+        Assert.Equal(2, pagina2.TotalPaginas);
+        Assert.Equal("Gamma", pagina2.Items.Single().Nombre);
+    }
+
+    [Fact]
+    public async Task ObtenerPublico_AsesorAprobado_DevuelveSusDatos()
+    {
+        await CrearAprobado("u1", "Alfa Picks", especialidad: "Tenis");
+
+        var perfil = await _servicio.ObtenerPublicoPorSlugAsync("alfa-picks");
+
+        Assert.NotNull(perfil);
+        Assert.Equal("Alfa Picks", perfil!.Nombre);
+        Assert.Equal("Tenis", perfil.Especialidad);
+    }
+
+    [Fact]
+    public async Task ObtenerPublico_SoloSiEstaAprobado_YNoDistingueMayusculas()
+    {
+        var id = (await _servicio.SolicitarPerfilAsync("u1", "Pendiente Uno", null)).Valor;
+        Assert.Null(await _servicio.ObtenerPublicoPorSlugAsync("pendiente-uno"));       // pendiente
+
+        await _servicio.AprobarAsync(id);
+        Assert.NotNull(await _servicio.ObtenerPublicoPorSlugAsync("pendiente-uno"));
+        Assert.NotNull(await _servicio.ObtenerPublicoPorSlugAsync("PENDIENTE-UNO"));
+
+        await _servicio.SuspenderAsync(id);
+        Assert.Null(await _servicio.ObtenerPublicoPorSlugAsync("pendiente-uno"));       // suspendido
+        Assert.Null(await _servicio.ObtenerPublicoPorSlugAsync("no-existe"));
+    }
+
     public void Dispose()
     {
         _db.Dispose();

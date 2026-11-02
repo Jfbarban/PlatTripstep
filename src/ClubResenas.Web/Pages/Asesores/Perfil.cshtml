@@ -1,0 +1,217 @@
+﻿@page "/Asesores/{slug}"
+@model ClubResenas.Web.Pages.Asesores.PerfilModel
+@using ClubResenas.Domain.Enums
+@{
+    var a = Model.Asesor;
+    var e = Model.Estadisticas;
+    ViewData["Title"] = a.Nombre;
+}
+
+@functions {
+    static string Porcentaje(decimal? valor) => valor is decimal v ? $"{v:0.##} %" : "—";
+
+    static string Unidades(decimal valor) => valor.ToString("+0.##;-0.##;0");
+
+    static string ClaseSigno(decimal? valor) => valor switch { > 0 => "text-success", < 0 => "text-danger", _ => "" };
+
+    static string Racha(int racha)
+    {
+        if (racha == 0) return "—";
+        var n = Math.Abs(racha);
+        var tipo = racha > 0 ? "ganada" : "perdida";
+        return n == 1 ? $"1 {tipo}" : $"{n} {tipo}s";
+    }
+}
+
+@if (TempData["Mensaje"] is string mensaje)
+{
+    <div class="alert alert-success">@mensaje</div>
+}
+@if (TempData["Error"] is string error)
+{
+    <div class="alert alert-danger">@error</div>
+}
+@if (Model.PagosSimulados)
+{
+    <div class="alert alert-warning py-2">
+        <strong>Modo de pruebas:</strong> las membresías se activan al instante y no se realiza ningún cobro.
+    </div>
+}
+
+<div class="d-flex align-items-center mb-3">
+    @if (!string.IsNullOrWhiteSpace(a.AvatarUrl))
+    {
+        <img src="@a.AvatarUrl" alt="" class="rounded-circle me-3"
+             style="width:88px;height:88px;object-fit:cover" referrerpolicy="no-referrer" />
+    }
+    else
+    {
+        <div class="rounded-circle bg-secondary text-white d-flex align-items-center justify-content-center me-3"
+             style="width:88px;height:88px;font-size:2rem">
+            @a.Nombre[..1].ToUpper()
+        </div>
+    }
+    <div>
+        <h1 class="mb-0">@a.Nombre</h1>
+        @if (!string.IsNullOrWhiteSpace(a.Especialidad))
+        {
+            <div class="text-muted">@a.Especialidad</div>
+        }
+        <div class="small">
+            @foreach (var (nombre, url) in new[]
+            {
+                ("Instagram", a.InstagramUrl), ("Telegram", a.TelegramUrl), ("X", a.XUrl), ("YouTube", a.YouTubeUrl)
+            })
+            {
+                @if (!string.IsNullOrWhiteSpace(url))
+                {
+                    <a href="@url" target="_blank" rel="noopener noreferrer nofollow" class="me-2">@nombre</a>
+                }
+            }
+        </div>
+    </div>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(a.Biografia))
+{
+    <p style="white-space: pre-line">@a.Biografia</p>
+}
+
+<div class="row">
+    <div class="col-lg-8 mb-4">
+        <h4>Historial</h4>
+        @if (e.Ganadas + e.Perdidas == 0)
+        {
+            <div class="alert alert-light border">Este asesor todavía no tiene resultados registrados.</div>
+        }
+        else
+        {
+            <div class="row g-2 mb-2">
+                <div class="col-6 col-md-3">
+                    <div class="card">
+                        <div class="card-body py-2">
+                            <div class="small text-muted">Efectividad</div><div class="fs-4">@Porcentaje(e.Efectividad)</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-6 col-md-3">
+                    <div class="card">
+                        <div class="card-body py-2">
+                            <div class="small text-muted">Rendimiento</div><div class="fs-4 @ClaseSigno(e.Rendimiento)">@Porcentaje(e.Rendimiento)</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-6 col-md-3">
+                    <div class="card">
+                        <div class="card-body py-2">
+                            <div class="small text-muted">Ganancia</div><div class="fs-4 @ClaseSigno(e.GananciaUnidades)">@Unidades(e.GananciaUnidades) u</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-6 col-md-3">
+                    <div class="card">
+                        <div class="card-body py-2">
+                            <div class="small text-muted">Racha actual</div><div class="fs-6 mt-2">@Racha(e.RachaActual)</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <p class="small text-muted mb-1">
+                @e.Publicadas publicadas · @e.Ganadas ganadas · @e.Perdidas perdidas · @e.Nulas nulas ·
+                @e.Pendientes pendientes · @e.Anuladas anuladas
+            </p>
+            <p>
+                @foreach (var r in e.UltimosResultados)
+                {
+                    var (letra, clase) = r switch
+                    {
+                        ResultadoPrediccion.Ganada => ("G", "text-bg-success"),
+                        ResultadoPrediccion.Perdida => ("P", "text-bg-danger"),
+                        _ => ("N", "text-bg-warning")
+                    };
+                    <span class="badge @clase me-1">@letra</span>
+                }
+            </p>
+        }
+
+        <h4 class="mt-4">Predicciones recientes</h4>
+        @if (!Model.Recientes.Any())
+        {
+            <p class="text-muted">Todavía no ha publicado predicciones.</p>
+        }
+        else
+        {
+            <div class="list-group">
+                @foreach (var p in Model.Recientes)
+                {
+                    <a href="/Predicciones/@p.Id" class="list-group-item list-group-item-action d-flex justify-content-between align-items-center">
+                        <div>
+                            <strong>@p.Evento</strong><br />
+                            <small class="text-muted">
+                                @p.Categoria · @p.Mercado · @Zona.ALocal(p.FechaEvento).ToString("dd/MM/yyyy HH:mm")
+                            </small>
+                        </div>
+                        <div class="text-end">
+                            <partial name="_InsigniaResultado" model="p.Resultado" />
+                            <span class="badge @(p.EsGratuita ? "text-bg-info" : "text-bg-secondary")">
+                                @(p.EsGratuita ? "Gratuita" : "Miembros")
+                            </span>
+                        </div>
+                    </a>
+                }
+            </div>
+        }
+    </div>
+
+    <div class="col-lg-4">
+        <h4>Membresías</h4>
+
+        @if (Model.MiSuscripcion is not null)
+        {
+            <div class="alert alert-success">
+                Eres miembro de @a.Nombre.<br />
+                <small>Acceso hasta el @Zona.ALocal(Model.MiSuscripcion.FechaVencimiento).ToString("dd/MM/yyyy").</small>
+            </div>
+        }
+        else if (!Model.Planes.Any())
+        {
+            <p class="text-muted">Este asesor todavía no tiene membresías disponibles.</p>
+        }
+
+        @if (Model.MiSuscripcion is null)
+        {
+            @foreach (var plan in Model.Planes)
+            {
+                <div class="card mb-3">
+                    <div class="card-body">
+                        <h5 class="card-title mb-1">@plan.Nombre</h5>
+                        <div class="fs-4">@plan.Precio.ToString("N2") <small class="text-muted fs-6">@plan.Moneda · @plan.Periodicidad.ToString().ToLower()</small></div>
+                        @if (!string.IsNullOrWhiteSpace(plan.Descripcion))
+                        {
+                            <p class="card-text small mt-2" style="white-space: pre-line">@plan.Descripcion</p>
+                        }
+
+                        @if (User.Identity?.IsAuthenticated == true)
+                        {
+                            <form method="post" asp-page-handler="Suscribir" asp-route-slug="@a.Slug">
+                                <input type="hidden" name="planId" value="@plan.Id" />
+                                <button type="submit" class="btn btn-primary w-100">Suscribirme</button>
+                            </form>
+                        }
+                        @* else
+                        {
+                            <a class="btn btn-outline-primary w-100"
+                               asp-area="Identity" asp-page="/Account/Login"
+                               asp-route-returnUrl="@Context.Request.Path">Inicia sesión para suscribirte</a>
+                        } *@
+                    </div>
+                </div>
+            }
+        }
+
+        <p class="small text-muted">
+            La información publicada es de carácter informativo y no garantiza resultados.
+            Apuesta con responsabilidad; solo mayores de edad.
+        </p>
+    </div>
+</div>

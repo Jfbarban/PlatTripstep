@@ -18,6 +18,12 @@ namespace ClubResenas.Infrastructure.Persistence.Configurations
             b.Property(x => x.AvatarUrl).HasMaxLength(500);
             b.Property(x => x.Estado).HasConversion<int>();
 
+            b.Property(x => x.Especialidad).HasMaxLength(100);
+            b.Property(x => x.InstagramUrl).HasMaxLength(300);
+            b.Property(x => x.TelegramUrl).HasMaxLength(300);
+            b.Property(x => x.XUrl).HasMaxLength(300);
+            b.Property(x => x.YouTubeUrl).HasMaxLength(300);
+
             b.HasIndex(x => x.Slug).IsUnique();
             b.HasIndex(x => x.UsuarioId).IsUnique();   // un usuario, un perfil de asesor
 

@@ -1,0 +1,89 @@
+﻿@page
+@model ClubResenas.Web.Pages.Asesores.IndexModel
+@{
+    ViewData["Title"] = "Asesores";
+}
+
+@functions {
+    static string Recortar(string? texto, int maximo) =>
+        string.IsNullOrWhiteSpace(texto) ? "" :
+        texto.Length <= maximo ? texto : texto[..maximo].TrimEnd() + "…";
+}
+
+<h1>Asesores</h1>
+<p class="text-muted">Elige a quién seguir y accede a sus predicciones con una membresía.</p>
+
+<form method="get" class="row g-2 mb-4">
+    <div class="col-md-6">
+        <input name="texto" value="@Model.Texto" class="form-control"
+               placeholder="Busca por nombre o especialidad" />
+    </div>
+    <div class="col-auto">
+        <button type="submit" class="btn btn-primary">Buscar</button>
+    </div>
+    @if (!string.IsNullOrWhiteSpace(Model.Texto))
+    {
+        <div class="col-auto">
+            <a class="btn btn-outline-secondary" asp-page="Index">Limpiar</a>
+        </div>
+    }
+</form>
+
+@if (!Model.Resultado.Items.Any())
+{
+    <p class="text-muted">No encontramos asesores con esos criterios.</p>
+}
+else
+{
+    <div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-3">
+        @foreach (var a in Model.Resultado.Items)
+        {
+            <div class="col">
+                <div class="card h-100">
+                    <div class="card-body d-flex">
+                        @if (!string.IsNullOrWhiteSpace(a.AvatarUrl))
+                        {
+                            <img src="@a.AvatarUrl" alt="" class="rounded-circle me-3 flex-shrink-0"
+                                 style="width:64px;height:64px;object-fit:cover" referrerpolicy="no-referrer" />
+                        }
+                        else
+                        {
+                            <div class="rounded-circle bg-secondary text-white d-flex align-items-center justify-content-center me-3 flex-shrink-0"
+                                 style="width:64px;height:64px;font-size:1.5rem">
+                                @a.Nombre[..1].ToUpper()
+                            </div>
+                        }
+                        <div>
+                            <h5 class="card-title mb-1">@a.Nombre</h5>
+                            @if (!string.IsNullOrWhiteSpace(a.Especialidad))
+                            {
+                                <div class="small text-muted mb-2">@a.Especialidad</div>
+                            }
+                            <p class="card-text small">@Recortar(a.Biografia, 120)</p>
+                            <a href="/Asesores/@a.Slug" class="stretched-link">Ver perfil</a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+
+    @if (Model.Resultado.TotalPaginas > 1)
+    {
+        <nav class="mt-4">
+            <ul class="pagination">
+                <li class="page-item @(Model.Resultado.Pagina <= 1 ? "disabled" : "")">
+                    <a class="page-link" asp-page="Index" asp-route-texto="@Model.Texto"
+                       asp-route-pagina="@(Model.Resultado.Pagina - 1)">Anterior</a>
+                </li>
+                <li class="page-item disabled">
+                    <span class="page-link">Página @Model.Resultado.Pagina de @Model.Resultado.TotalPaginas</span>
+                </li>
+                <li class="page-item @(Model.Resultado.Pagina >= Model.Resultado.TotalPaginas ? "disabled" : "")">
+                    <a class="page-link" asp-page="Index" asp-route-texto="@Model.Texto"
+                       asp-route-pagina="@(Model.Resultado.Pagina + 1)">Siguiente</a>
+                </li>
+            </ul>
+        </nav>
+    }
+}

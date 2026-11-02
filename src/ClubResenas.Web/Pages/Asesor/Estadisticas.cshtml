@@ -1,0 +1,126 @@
+﻿@page
+@model ClubResenas.Web.Pages.Asesor.EstadisticasModel
+@using ClubResenas.Domain.Enums
+@{
+    ViewData["Title"] = "Mis estadísticas";
+    var e = Model.Estadisticas;
+}
+
+@functions {
+    static string Porcentaje(decimal? valor) => valor is decimal v ? $"{v:0.##} %" : "—";
+
+    static string Unidades(decimal valor) => valor.ToString("+0.##;-0.##;0");
+
+    static string ClaseSigno(decimal? valor) => valor switch
+    {
+        > 0 => "text-success",
+        < 0 => "text-danger",
+        _ => ""
+    };
+
+    static string Racha(int racha)
+    {
+        if (racha == 0) return "—";
+
+        var n = Math.Abs(racha);
+        var tipo = racha > 0 ? "ganada" : "perdida";
+        return n == 1 ? $"1 {tipo}" : $"{n} {tipo}s seguidas";
+    }
+}
+
+<partial name="_MenuAsesor" />
+
+<h1>Mis estadísticas</h1>
+<p class="text-muted">Son las mismas cifras que verán tus clientes en tu perfil público.</p>
+
+<ul class="nav nav-pills mb-4">
+    <li class="nav-item"><a class="nav-link @(Model.Periodo is "30" or "90" ? "" : "active")" asp-page="Estadisticas">Todo el historial</a></li>
+    <li class="nav-item"><a class="nav-link @(Model.Periodo == "30" ? "active" : "")" asp-page="Estadisticas" asp-route-periodo="30">Últimos 30 días</a></li>
+    <li class="nav-item"><a class="nav-link @(Model.Periodo == "90" ? "active" : "")" asp-page="Estadisticas" asp-route-periodo="90">Últimos 90 días</a></li>
+</ul>
+
+@if (e.Ganadas + e.Perdidas == 0)
+{
+    <div class="alert alert-info">
+        Tu efectividad y tu rendimiento aparecerán cuando registres resultados de tus predicciones.
+    </div>
+}
+
+<div class="row">
+    <div class="col-6 col-md-3 mb-3">
+        <div class="card h-100">
+            <div class="card-body">
+                <div class="text-muted small">Efectividad</div>
+                <div class="fs-3">@Porcentaje(e.Efectividad)</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3 mb-3">
+        <div class="card h-100">
+            <div class="card-body">
+                <div class="text-muted small">Rendimiento</div>
+                <div class="fs-3 @ClaseSigno(e.Rendimiento)">@Porcentaje(e.Rendimiento)</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3 mb-3">
+        <div class="card h-100">
+            <div class="card-body">
+                <div class="text-muted small">Ganancia</div>
+                <div class="fs-3 @ClaseSigno(e.GananciaUnidades)">@Unidades(e.GananciaUnidades) u</div>
+                <div class="small text-muted">sobre @e.UnidadesApostadas.ToString("0.##") u apostadas</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3 mb-3">
+        <div class="card h-100">
+            <div class="card-body">
+                <div class="text-muted small">Racha actual</div>
+                <div class="fs-5 @(e.RachaActual > 0 ? "text-success" : e.RachaActual < 0 ? "text-danger" : "")">@Racha(e.RachaActual)</div>
+                <div class="small text-muted">Mejor racha ganadora: @e.MejorRachaGanadora</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row text-center mb-4">
+    <div class="col"><div class="fs-4">@e.Publicadas</div><div class="small text-muted">Publicadas</div></div>
+    <div class="col"><div class="fs-4 text-success">@e.Ganadas</div><div class="small text-muted">Ganadas</div></div>
+    <div class="col"><div class="fs-4 text-danger">@e.Perdidas</div><div class="small text-muted">Perdidas</div></div>
+    <div class="col"><div class="fs-4">@e.Nulas</div><div class="small text-muted">Nulas</div></div>
+    <div class="col"><div class="fs-4">@e.Pendientes</div><div class="small text-muted">Pendientes</div></div>
+    <div class="col"><div class="fs-4">@e.Anuladas</div><div class="small text-muted">Anuladas</div></div>
+</div>
+
+<h5>Últimos resultados</h5>
+@if (!e.UltimosResultados.Any())
+{
+    <p class="text-muted">Todavía no hay resultados registrados.</p>
+}
+else
+{
+    <p>
+        @foreach (var r in e.UltimosResultados)
+        {
+            var (letra, clase) = r switch
+            {
+                ResultadoPrediccion.Ganada => ("G", "text-bg-success"),
+                ResultadoPrediccion.Perdida => ("P", "text-bg-danger"),
+                _ => ("N", "text-bg-warning")
+            };
+            <span class="badge @clase me-1">@letra</span>
+        }
+        <span class="small text-muted ms-2">del más reciente al más antiguo</span>
+    </p>
+}
+
+<div class="card mt-4">
+    <div class="card-body small text-muted">
+        <strong>Cómo se calcula.</strong>
+        <em>Efectividad:</em> ganadas entre ganadas y perdidas.
+        <em>Rendimiento:</em> ganancia entre unidades apostadas.
+        <em>Ganancia:</em> una ganada suma unidades × (cuota − 1) y una perdida resta sus unidades.
+        Las nulas, anuladas y pendientes no cuentan para esos porcentajes, pero se muestran aparte
+        para que tu historial sea transparente.
+    </div>
+</div>

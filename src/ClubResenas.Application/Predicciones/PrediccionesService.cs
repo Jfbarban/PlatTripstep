@@ -194,9 +194,10 @@ public class PrediccionesService : IPrediccionesService
 
         if (!string.IsNullOrWhiteSpace(filtro.Texto))
         {
-            // Solo se busca en el evento: buscar en la selección permitiría adivinar picks de pago
-            var texto = filtro.Texto.Trim();
-            consulta = consulta.Where(p => p.Evento.Contains(texto));
+            // Solo se busca en el evento: buscar en la selección permitiría adivinar picks de pago.
+            // Se compara en minúsculas para que no distinga mayúsculas en ningún proveedor.
+            var texto = filtro.Texto.Trim().ToLower();
+            consulta = consulta.Where(p => p.Evento.ToLower().Contains(texto));
         }
 
         if (filtro.Desde is DateTime desde)
