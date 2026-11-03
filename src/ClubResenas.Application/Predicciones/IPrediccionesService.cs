@@ -22,4 +22,7 @@ public interface IPrediccionesService
     Task<LecturaPrediccionDto?> LeerAsync(int prediccionId, string? usuarioId, bool esAdministrador, CancellationToken ct = default);
 
     Task<List<CategoriaDto>> ListarCategoriasAsync(CancellationToken ct = default);
+
+    Task<ResultadoPaginado<PrediccionFeedDto>> ListarFeedAsync(
+    string usuarioId, FiltroFeed filtro, CancellationToken ct = default);
 }

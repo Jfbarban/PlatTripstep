@@ -28,6 +28,15 @@
 
 <h3>Pagos y suscripciones</h3>
 
+@if (TempData["Mensaje"] is string mensaje)
+    {
+        <div class="alert alert-success">@mensaje</div>
+    }
+@if (TempData["Error"] is string error)
+    {
+        <div class="alert alert-danger">@error</div>
+    }
+
 <h5 class="mt-4">Mis suscripciones</h5>
 @if (!Model.Suscripciones.Any())
 {
@@ -38,7 +47,7 @@ else
     <div class="table-responsive">
         <table class="table align-middle">
             <thead>
-                <tr><th>Asesor</th><th>Plan</th><th>Estado</th><th>Detalle</th></tr>
+                <tr><th>Asesor</th><th>Plan</th><th>Estado</th><th>Detalle</th><th></th></tr>
             </thead>
             <tbody>
                 @foreach (var s in Model.Suscripciones)
@@ -49,6 +58,18 @@ else
                         <td>@s.Plan</td>
                         <td><span class="badge @d.Clase">@d.Texto</span></td>
                         <td>@d.Detalle</td>
+                        <td class="text-end">
+                            @if (s.Estado == EstadoSuscripcion.Activa)
+                            {
+                                <form method="post" asp-page-handler="Cancelar" class="d-inline">
+                                    <input type="hidden" name="id" value="@s.Id" />
+                                    <button type="submit" class="btn btn-outline-danger btn-sm"
+                                            onclick="return confirm('Tu membresía no se renovará, pero conservarás el acceso hasta que termine el periodo pagado. ¿Cancelar?')">
+                                        Cancelar
+                                    </button>
+                                </form>
+                            }
+                        </td>
                     </tr>
                 }
             </tbody>

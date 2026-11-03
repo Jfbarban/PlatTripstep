@@ -44,6 +44,12 @@
                                 <a class="nav-link text-dark" asp-area="" asp-page="/Cuenta/SerAsesor">Quiero ser asesor</a>
                             </li>
                         }
+                        @if (User.Identity?.IsAuthenticated == true)
+                        {
+                            <li class="nav-item">
+                                <a class="nav-link text-dark" asp-area="" asp-page="/Cuenta/Feed">Mi feed</a>
+                            </li>
+                        }
                     </ul>
                     <partial name="_LoginPartial" />
                 </div>

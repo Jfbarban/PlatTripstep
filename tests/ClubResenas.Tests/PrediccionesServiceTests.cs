@@ -525,6 +525,122 @@ public class PrediccionesServiceTests : IDisposable
         Assert.Contains(mias, p => !p.Publicada);
     }
 
+    // ---------- feed y filtros nuevos ----------
+
+    private void Suscribir(string suscriptorId, int perfilId,
+        EstadoSuscripcion estado = EstadoSuscripcion.Activa, double diasParaVencer = 30)
+    {
+        AsegurarPlan(perfilId);
+        var plan = _db.Planes.First(p => p.PerfilAsesorId == perfilId);
+        var ahora = _reloj.GetUtcNow().UtcDateTime;
+
+        _db.Suscripciones.Add(new Suscripcion
+        {
+            SuscriptorId = suscriptorId,
+            PlanId = plan.Id,
+            PerfilAsesorId = perfilId,
+            Estado = estado,
+            FechaInicio = ahora,
+            FechaVencimiento = ahora.AddDays(diasParaVencer)
+        });
+        _db.SaveChanges();
+    }
+
+    [Fact]
+    public async Task ListarPublicas_FiltraSoloGratuitasYSoloPendientes()
+    {
+        await CrearYPublicar("u1", "Gratuita pendiente", gratuita: true);
+        await CrearYPublicar("u1", "De pago pendiente", gratuita: false);
+        var anulada = await CrearYPublicar("u1", "Gratuita anulada", gratuita: true);
+        await _servicio.AnularAsync("u1", anulada);
+
+        var gratuitas = await _servicio.ListarPublicasAsync(new FiltroPredicciones(SoloGratuitas: true));
+        var pendientes = await _servicio.ListarPublicasAsync(new FiltroPredicciones(SoloPendientes: true));
+
+        Assert.Equal(2, gratuitas.Total);    // la pendiente y la anulada
+        Assert.Equal(2, pendientes.Total);   // las dos que no fueron anuladas
+    }
+
+    [Fact]
+    public async Task Feed_SoloMuestraLosAsesoresConMembresiaVigente_ConElContenidoCompleto()
+    {
+        await CrearYPublicar("u1", "De mi asesor", gratuita: false);
+        await CrearYPublicar("u2", "De otro asesor", gratuita: false);
+        Suscribir("u3", perfilId: 1);
+
+        var feed = await _servicio.ListarFeedAsync("u3", new FiltroFeed());
+
+        var item = feed.Items.Single();
+        Assert.Equal("De mi asesor", item.Evento);
+        Assert.Equal("Gana América", item.Seleccion);
+    }
+
+    [Fact]
+    public async Task Feed_ConMembresiaVencidaOPendiente_NoMuestraNada()
+    {
+        await CrearYPublicar("u1", "Del asesor", gratuita: false);
+        Suscribir("u3", perfilId: 1, diasParaVencer: -1);                        // venció ayer
+        Suscribir("u4", perfilId: 1, estado: EstadoSuscripcion.Pendiente);       // sin pagar
+
+        Assert.Equal(0, (await _servicio.ListarFeedAsync("u3", new FiltroFeed())).Total);
+        Assert.Equal(0, (await _servicio.ListarFeedAsync("u4", new FiltroFeed())).Total);
+    }
+
+    [Fact]
+    public async Task Feed_ConMembresiaCanceladaPeroConTiempo_SiMuestra()
+    {
+        await CrearYPublicar("u1", "Del asesor", gratuita: false);
+        Suscribir("u3", perfilId: 1, estado: EstadoSuscripcion.Cancelada, diasParaVencer: 10);
+
+        var feed = await _servicio.ListarFeedAsync("u3", new FiltroFeed());
+
+        Assert.Equal(1, feed.Total);
+    }
+
+    [Fact]
+    public async Task Feed_SeparaProximasDeHistorial()
+    {
+        await CrearYPublicar("u1", "Ya jugado", diasAlEvento: 1);
+        await CrearYPublicar("u1", "Por jugar", diasAlEvento: 3);
+        Suscribir("u3", perfilId: 1);
+
+        _reloj.Advance(TimeSpan.FromDays(2));   // el primero ya empezó, el segundo no
+
+        var proximas = await _servicio.ListarFeedAsync("u3", new FiltroFeed(Proximas: true));
+        var historial = await _servicio.ListarFeedAsync("u3", new FiltroFeed(Proximas: false));
+
+        Assert.Equal("Por jugar", proximas.Items.Single().Evento);
+        Assert.Equal("Ya jugado", historial.Items.Single().Evento);
+    }
+
+    [Fact]
+    public async Task Feed_FiltraPorCompeticionYPorAsesor()
+    {
+        await CrearYPublicar("u1", "Liga MX de uno", categoriaId: 1);
+        await CrearYPublicar("u1", "NBA de uno", categoriaId: 2);
+        await CrearYPublicar("u2", "Liga MX de dos", categoriaId: 1);
+        Suscribir("u3", perfilId: 1);
+        Suscribir("u3", perfilId: 2);
+
+        var porCompeticion = await _servicio.ListarFeedAsync("u3", new FiltroFeed(SlugCategoria: "nba"));
+        var porAsesor = await _servicio.ListarFeedAsync("u3", new FiltroFeed(SlugAsesor: "dos"));
+
+        Assert.Equal("NBA de uno", porCompeticion.Items.Single().Evento);
+        Assert.Equal("Liga MX de dos", porAsesor.Items.Single().Evento);
+    }
+
+    [Fact]
+    public async Task Feed_NoMuestraLasPrediccionesDeUnAsesorSuspendido()
+    {
+        await CrearYPublicar("u1", "Del asesor");
+        Suscribir("u3", perfilId: 1);
+        await SuspenderPerfil(1);
+
+        var feed = await _servicio.ListarFeedAsync("u3", new FiltroFeed());
+
+        Assert.Equal(0, feed.Total);
+    }
+
     public void Dispose()
     {
         _db.Dispose();

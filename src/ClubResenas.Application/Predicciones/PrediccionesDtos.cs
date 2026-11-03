@@ -10,7 +10,8 @@ public record DatosPrediccion(
 public record FiltroPredicciones(
     string? SlugAsesor = null, string? SlugCategoria = null, string? Texto = null,
     DateTime? Desde = null, DateTime? Hasta = null, bool MasProximosPrimero = false,
-    int Pagina = 1, int TamanoPagina = 12);
+    int Pagina = 1, int TamanoPagina = 12,
+    bool SoloGratuitas = false, bool SoloPendientes = false);
 
 /// <summary>Tarjeta pública: nunca incluye selección, cuota, unidades ni análisis.</summary>
 public record PrediccionResumenDto(
@@ -35,3 +36,16 @@ public record LecturaPrediccionDto(
     string? Analisis, bool PuedeLeer, MotivoAcceso Motivo);
 
 public record CategoriaDto(int Id, string Nombre, string Slug);
+
+/// <summary>
+/// Incluye selección, cuota y unidades: solo se devuelve para asesores con los que
+/// el usuario tiene una membresía vigente.
+/// </summary>
+public record PrediccionFeedDto(
+    int Id, string Evento, string Categoria, DateTime FechaEvento, string Mercado,
+    string Seleccion, decimal Cuota, decimal Unidades, bool EsGratuita,
+    ResultadoPrediccion Resultado, string Asesor, string SlugAsesor);
+
+public record FiltroFeed(
+    string? SlugAsesor = null, string? SlugCategoria = null,
+    bool Proximas = true, int Pagina = 1, int TamanoPagina = 12);

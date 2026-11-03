@@ -198,12 +198,12 @@
                                 <button type="submit" class="btn btn-primary w-100">Suscribirme</button>
                             </form>
                         }
-                        @* else
+                        else
                         {
                             <a class="btn btn-outline-primary w-100"
                                asp-area="Identity" asp-page="/Account/Login"
-                               asp-route-returnUrl="@Context.Request.Path">Inicia sesión para suscribirte</a>
-                        } *@
+                               asp-route-returnUrl="/Asesores/@a.Slug">Inicia sesión para suscribirte</a>
+                        } 
                     </div>
                 </div>
             }

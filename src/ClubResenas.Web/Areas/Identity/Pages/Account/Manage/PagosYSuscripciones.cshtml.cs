@@ -1,10 +1,11 @@
-﻿using System.Security.Claims;
-using ClubResenas.Application.Asesores;
+﻿using ClubResenas.Application.Asesores;
 using ClubResenas.Application.Predicciones;
 using ClubResenas.Application.Suscripciones;
 using ClubResenas.Domain.Enums;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
+using System.Security.Claims;
 
 namespace ClubResenas.Web.Areas.Identity.Pages.Account.Manage;
 
@@ -43,5 +44,18 @@ public class PagosYSuscripcionesModel : PageModel
             var mias = await _predicciones.ListarMisPrediccionesAsync(usuarioId);
             Publicadas = mias.Where(r => r.Publicada).ToList();
         }
+    }
+
+    public async Task<IActionResult> OnPostCancelarAsync(int id)
+    {
+        var usuarioId = User.FindFirstValue(ClaimTypes.NameIdentifier)!;
+        var resultado = await _suscripciones.CancelarAsync(usuarioId, id);
+
+        if (resultado.Exito)
+            TempData["Mensaje"] = "Membresía cancelada. Conservas el acceso hasta que termine el periodo ya pagado.";
+        else
+            TempData["Error"] = resultado.Error;
+
+        return RedirectToPage();
     }
 }

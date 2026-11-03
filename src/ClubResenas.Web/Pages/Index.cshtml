@@ -1,10 +1,82 @@
 ﻿@page
 @model IndexModel
 @{
-    ViewData["Title"] = "Home page";
+    ViewData["Title"] = "Inicio";
 }
 
-<div class="text-center">
-    <h1 class="display-4">Welcome</h1>
-    <p>Learn about <a href="https://learn.microsoft.com/aspnet/core">building Web apps with ASP.NET Core</a>.</p>
+<div class="p-5 mb-4 bg-body-tertiary rounded-3">
+    <h1 class="display-6">Predicciones deportivas de asesores con historial público</h1>
+    <p class="lead">
+        Sigue a los asesores, revisa sus resultados y accede a sus predicciones con una membresía.
+    </p>
+    <a class="btn btn-primary btn-lg" asp-page="/Asesores/Index">Ver asesores</a>
+    @if (User.Identity?.IsAuthenticated != true)
+    {
+        <a class="btn btn-outline-secondary btn-lg" asp-area="Identity" asp-page="/Account/Register">Crear cuenta</a>
+    }
+    else
+    {
+        <a class="btn btn-outline-secondary btn-lg" asp-page="/Cuenta/Feed">Ir a mi feed</a>
+    }
 </div>
+
+<div class="row">
+    <div class="col-lg-7 mb-4">
+        <h4>Próximas predicciones</h4>
+        @if (!Model.Proximas.Any())
+        {
+            <p class="text-muted">Todavía no hay predicciones próximas.</p>
+        }
+        else
+        {
+            <div class="list-group">
+                @foreach (var p in Model.Proximas)
+                {
+                    <a href="/Predicciones/@p.Id" class="list-group-item list-group-item-action d-flex justify-content-between align-items-center">
+                        <div>
+                            <strong>@p.Evento</strong><br />
+                            <small class="text-muted">
+                                @p.Categoria · @Zona.ALocal(p.FechaEvento).ToString("dd/MM HH:mm") · @p.Asesor
+                            </small>
+                        </div>
+                        <span class="badge @(p.EsGratuita ? "text-bg-info" : "text-bg-secondary")">
+                            @(p.EsGratuita ? "Gratuita" : "Miembros")
+                        </span>
+                    </a>
+                }
+            </div>
+        }
+    </div>
+
+    <div class="col-lg-5 mb-4">
+        <h4>Picks gratuitos</h4>
+        @if (!Model.Gratuitas.Any())
+        {
+            <p class="text-muted">Por ahora no hay picks gratuitos.</p>
+        }
+        else
+        {
+            <div class="list-group">
+                @foreach (var p in Model.Gratuitas)
+                {
+                    <a href="/Predicciones/@p.Id" class="list-group-item list-group-item-action">
+                        <strong>@p.Evento</strong><br />
+                        <small class="text-muted">@p.Asesor · @Zona.ALocal(p.FechaEvento).ToString("dd/MM HH:mm")</small>
+                    </a>
+                }
+            </div>
+        }
+    </div>
+</div>
+
+<h4>Cómo funciona</h4>
+<div class="row text-center mb-4">
+    <div class="col-md-4"><div class="fs-1">1</div><strong>Elige un asesor</strong><p class="small text-muted">Revisa su perfil y su historial de resultados.</p></div>
+    <div class="col-md-4"><div class="fs-1">2</div><strong>Suscríbete</strong><p class="small text-muted">Una membresía te da acceso a todo lo que publique.</p></div>
+    <div class="col-md-4"><div class="fs-1">3</div><strong>Sigue tu feed</strong><p class="small text-muted">Recibe sus predicciones ordenadas por fecha.</p></div>
+</div>
+
+<p class="small text-muted">
+    La información publicada es de carácter informativo y no garantiza resultados.
+    Apuesta con responsabilidad; solo mayores de edad.
+</p>

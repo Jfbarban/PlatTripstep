@@ -206,6 +206,12 @@ public class PrediccionesService : IPrediccionesService
         if (filtro.Hasta is DateTime hasta)
             consulta = consulta.Where(p => p.FechaEvento < hasta);
 
+        if (filtro.SoloGratuitas)
+            consulta = consulta.Where(p => p.EsGratuita);
+
+        if (filtro.SoloPendientes)
+            consulta = consulta.Where(p => p.Resultado == ResultadoPrediccion.Pendiente);
+
         var ordenada = filtro.MasProximosPrimero
             ? consulta.OrderBy(p => p.FechaEvento).ThenBy(p => p.Id)
             : consulta.OrderByDescending(p => p.FechaEvento).ThenByDescending(p => p.Id);
@@ -224,6 +230,56 @@ public class PrediccionesService : IPrediccionesService
             .ToListAsync(ct);
 
         return new ResultadoPaginado<PrediccionResumenDto>(items, total, pagina, tamano);
+    }
+
+    public async Task<ResultadoPaginado<PrediccionFeedDto>> ListarFeedAsync(
+    string usuarioId, FiltroFeed filtro, CancellationToken ct = default)
+    {
+        var ahora = Ahora();
+
+        // Asesores con los que tengo una membresía vigente (activa, o cancelada con tiempo restante)
+        var asesoresConAcceso = _db.Suscripciones
+            .Where(s => s.SuscriptorId == usuarioId
+                     && (s.Estado == EstadoSuscripcion.Activa || s.Estado == EstadoSuscripcion.Cancelada)
+                     && s.FechaVencimiento > ahora)
+            .Select(s => s.PerfilAsesorId);
+
+        var consulta = _db.Predicciones
+            .AsNoTracking()
+            .Where(p => p.Publicada
+                     && p.PerfilAsesor.Estado == EstadoAsesor.Aprobado
+                     && asesoresConAcceso.Contains(p.PerfilAsesorId));
+
+        if (!string.IsNullOrWhiteSpace(filtro.SlugAsesor))
+            consulta = consulta.Where(p => p.PerfilAsesor.Slug == filtro.SlugAsesor);
+
+        if (!string.IsNullOrWhiteSpace(filtro.SlugCategoria))
+            consulta = consulta.Where(p => p.Categoria.Slug == filtro.SlugCategoria);
+
+        // "Próximas": eventos que aún no empiezan. "Historial": los que ya empezaron.
+        consulta = filtro.Proximas
+            ? consulta.Where(p => p.FechaEvento > ahora)
+            : consulta.Where(p => p.FechaEvento <= ahora);
+
+        var total = await consulta.CountAsync(ct);
+
+        var ordenada = filtro.Proximas
+            ? consulta.OrderBy(p => p.FechaEvento).ThenBy(p => p.Id)
+            : consulta.OrderByDescending(p => p.FechaEvento).ThenByDescending(p => p.Id);
+
+        var pagina = Math.Max(1, filtro.Pagina);
+        var tamano = Math.Clamp(filtro.TamanoPagina, 1, 50);
+
+        var items = await ordenada
+            .Skip((pagina - 1) * tamano)
+            .Take(tamano)
+            .Select(p => new PrediccionFeedDto(
+                p.Id, p.Evento, p.Categoria.Nombre, p.FechaEvento, p.Mercado,
+                p.Seleccion, p.Cuota, p.Unidades, p.EsGratuita, p.Resultado,
+                p.PerfilAsesor.NombrePublico, p.PerfilAsesor.Slug))
+            .ToListAsync(ct);
+
+        return new ResultadoPaginado<PrediccionFeedDto>(items, total, pagina, tamano);
     }
 
     public async Task<LecturaPrediccionDto?> LeerAsync(
